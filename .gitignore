@@ -1,0 +1,31 @@
+# Rule: no MRNet data, no data derived from it, and no checkpoints in git. Code and docs only.
+
+# MRNet image data (obtain from Stanford AIMI) and the original archives
+train_files/
+valid_files/
+*.npy
+*.zip
+
+# MRNet label CSVs as downloaded, and label/split files derived from them
+train_abnormal.csv
+train_acl.csv
+train_meniscus.csv
+valid_abnormal.csv
+valid_acl.csv
+valid_meniscus.csv
+labels.csv
+splits.csv
+
+# Example exams copied for the Gradio demo
+examples/
+
+# Checkpoints, per-epoch results, predictions and metrics (all derived from MRNet)
+runs/
+*.pt
+
+# Figures generated from MRNet results
+outputs/
+
+# Caches
+cache/
+__pycache__/
