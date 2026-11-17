@@ -3,6 +3,21 @@ const $ = (id) => document.getElementById(id);
 const tasks = ["abnormal", "acl", "meniscus"],
   names = ["Abnormality", "ACL tear", "Meniscus tear"],
   planes = ["axial", "coronal", "sagittal"];
+const reportFields = [
+  "facility",
+  "birth_date",
+  "referring_clinician",
+  "examination_date",
+  "indication",
+  "technique",
+  "comparison",
+  "impression",
+  "author_credentials",
+];
+const reportInputs = () => [
+  $("review-notes"),
+  ...reportFields.map((k) => $("report-" + k)),
+];
 const statusNames = {
   ready: "Ready for analysis",
   processing: "Processing",
@@ -666,6 +681,10 @@ function renderReview() {
     .join("");
   $("review-notes").value = c.notes;
   $("review-notes").disabled = !r || locked;
+  reportFields.forEach((k) => {
+    $("report-" + k).value = c.report_details?.[k] || "";
+    $("report-" + k).disabled = !r || locked;
+  });
   ["save-draft", "complete-review"].forEach((id) => {
     $(id).disabled = !r || locked;
     $(id).hidden = locked;
@@ -706,17 +725,22 @@ $("download-review").addEventListener("click", (e) => {
     );
   }
 });
-$("review-notes").addEventListener("input", () => setReviewDirty(true));
+reportInputs().forEach((input) =>
+  input.addEventListener("input", () => setReviewDirty(true)),
+);
 async function saveReview(complete) {
   if (!activeCase) return;
   const id = activeCase.id,
     body = {
       notes: $("review-notes").value,
+      report_details: Object.fromEntries(
+        reportFields.map((k) => [k, $("report-" + k).value]),
+      ),
       complete,
     };
   const buttons = [$("save-draft"), $("complete-review")];
   buttons.forEach((b) => (b.disabled = true));
-  const fields = [$("review-notes")];
+  const fields = reportInputs();
   fields.forEach((field) => (field.disabled = true));
   $("save-indicator").textContent = "Saving…";
   try {
@@ -734,7 +758,7 @@ async function saveReview(complete) {
   } finally {
     if (activeCase?.id === id && activeCase.status !== "completed") {
       buttons.forEach((b) => (b.disabled = false));
-      [$("review-notes")].forEach((field) => (field.disabled = false));
+      reportInputs().forEach((field) => (field.disabled = false));
       setReviewDirty(reviewDirty);
     }
   }
@@ -763,6 +787,13 @@ function renderActivity() {
       try {
         const d = JSON.parse(detail);
         detail = "Notes: " + (d.notes || "No additional notes recorded.");
+        if (d.report_details)
+          detail +=
+            "\n\nReport details:\n" +
+            Object.entries(d.report_details)
+              .filter(([k, v]) => v)
+              .map(([k, v]) => `${k.replaceAll("_", " ")}: ${v}`)
+              .join("\n");
         if (d.decisions && Object.keys(d.decisions).length) {
           detail +=
             "\n\nEarlier review record:\n" +

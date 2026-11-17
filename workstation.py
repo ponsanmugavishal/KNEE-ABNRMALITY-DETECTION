@@ -97,6 +97,9 @@ def initialize():
         if "active" not in columns:
             conn.execute("ALTER TABLE users ADD COLUMN active INTEGER NOT NULL DEFAULT 1")
         conn.execute("CREATE TABLE IF NOT EXISTS staff_audit (id INTEGER PRIMARY KEY, actor TEXT NOT NULL, target TEXT NOT NULL, action TEXT NOT NULL, at TEXT NOT NULL)")
+        case_columns = {row[1] for row in conn.execute("PRAGMA table_info(cases)")}
+        if "report_details" not in case_columns:
+            conn.execute("ALTER TABLE cases ADD COLUMN report_details TEXT NOT NULL DEFAULT '{}'")
         # A process restart cannot leave a case claiming it is still running.
         conn.execute("UPDATE cases SET status='failed', stage='Analysis interrupted', "
                      "error='The application restarted during analysis. You can retry.', updated=? "
@@ -398,6 +401,7 @@ def get_case(case_id: str, user=Depends(current_user)):
     case = owned_case(case_id, user)
     case["result"] = json.loads(case["result"]) if case["result"] else None
     case["decisions"] = json.loads(case["decisions"])
+    case["report_details"] = json.loads(case["report_details"])
     case["volumes"] = {}
     for plane in PLANES:
         v = np.load(case_folder(case_id) / f"{plane}.npy", mmap_mode="r", allow_pickle=False)
@@ -499,25 +503,39 @@ def slice_image(case_id: str, plane: str, index: int, task: str = "", opacity: f
     return Response(buf.getvalue(), media_type="image/png")
 
 
+class ReportDetails(BaseModel):
+    facility: str = Field(default="", max_length=120)
+    birth_date: str = Field(default="", max_length=40)
+    referring_clinician: str = Field(default="", max_length=120)
+    examination_date: str = Field(default="", max_length=40)
+    indication: str = Field(default="", max_length=1500)
+    technique: str = Field(default="", max_length=1500)
+    comparison: str = Field(default="", max_length=1500)
+    impression: str = Field(default="", max_length=3000)
+    author_credentials: str = Field(default="", max_length=160)
+
+
 class Review(BaseModel):
     notes: str = Field(default="", max_length=5000)
     decisions: dict[str, str] = Field(default_factory=dict)
     complete: bool = False
+    report_details: ReportDetails | None = None
 
 
 @app.post("/api/cases/{case_id}/review")
 def review(case_id: str, body: Review, user=Depends(current_user)):
-    owned_case(case_id, user)
+    case = owned_case(case_id, user)
+    details = body.report_details.model_dump() if body.report_details else json.loads(case["report_details"])
     # Results are model outputs; notes document the review without rating the model.
     with db() as conn:
-        changed = conn.execute("UPDATE cases SET notes=?,status=?,reviewer=?,reviewed_at=?,updated=?,stage=? "
-                               "WHERE id=? AND status='review'", (body.notes.strip(),
+        changed = conn.execute("UPDATE cases SET notes=?,report_details=?,status=?,reviewer=?,reviewed_at=?,updated=?,stage=? "
+                               "WHERE id=? AND status='review'", (body.notes.strip(), json.dumps(details),
                                "completed" if body.complete else "review", user["name"] if body.complete else None,
                                now() if body.complete else None, now(), "Report finalized" if body.complete else "Awaiting review", case_id)).rowcount
         if not changed:
             raise HTTPException(409, "Review is unavailable or already completed. Reopen a completed review before editing.")
         audit(conn, case_id, user["username"], "Review completed (demonstration)" if body.complete else "Draft review saved",
-              json.dumps({"notes": body.notes.strip(), "decisions": body.decisions}))
+              json.dumps({"notes": body.notes.strip(), "report_details": details}))
     return {"ok": True}
 
 

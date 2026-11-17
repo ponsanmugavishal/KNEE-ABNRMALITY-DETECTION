@@ -79,3 +79,13 @@ During development, real inference on examples 0012, 0046, and 0019 was compared
 ## Simplified interface
 
 The login page has a show/hide password control. The examination list uses status filters instead of separate dashboards. Findings and model scores are shown together; technical details, reference labels, image adjustments, and activity history are collapsed by default. Reviewer edits show **Unsaved changes** until saved; review-report download is blocked while edits are unsaved.
+
+## Clinical report structure
+
+The PDF now follows the section outline used in radiology reporting: patient/referral identifiers, clinical history/indication, technique, comparison, findings, impression, and author details. Model scores are in a separate appendix. The **Report** tab includes findings/observations, an impression field, and expandable **Patient and examination details**. Missing fields are explicitly marked as not provided; a record creation date is not presented as the scan date. Credentials are staff-entered, and workflow finalization does not create a clinical signature.
+
+Structure references (checked 17 November 2026):
+- DICOM imaging report outline: https://dicom.nema.org/medical/dicom/2025d/output/chtml/part20/chapter_7.html
+- RCR, Standards for interpretation and reporting of imaging investigations, third edition (October 2025): https://www.rcr.ac.uk/media/wlsf4ufl/ppqi_reporting-standards-guidance.pdf
+
+The layout follows these sources; this research application does not claim DICOM CDA conformance, clinical accreditation, or a complete knee MRI interpretation.

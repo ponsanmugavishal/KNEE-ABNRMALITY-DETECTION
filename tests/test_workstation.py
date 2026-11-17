@@ -151,6 +151,20 @@ class WorkstationTests(unittest.TestCase):
         self.assertIn('DRAFT - NOT FINALIZED',text)
         self.assertIn('80.0%',text)
         self.assertNotIn('Agree with model',text)
+        headings=['CLINICAL HISTORY / INDICATION','TECHNIQUE','COMPARISON','FINDINGS','IMPRESSION','REPORT AUTHOR']
+        offsets=[text.index(h) for h in headings]
+        self.assertEqual(offsets,sorted(offsets))
+        details={'facility':'Fictional Demo Clinic','indication':'Fictional history <test> & details','impression':'Fictional conclusion only','referring_clinician':'Demo Referrer'}
+        self.a.post(f'/api/cases/{case_id}/review',json={'report_details':details}).raise_for_status()
+        saved=self.a.get(f'/api/cases/{case_id}').json()['report_details']
+        self.assertEqual(saved['indication'],details['indication'])
+        r=self.a.get(f'/api/cases/{case_id}/report')
+        text=''.join(p.extract_text() for p in PdfReader(io.BytesIO(r.content)).pages)
+        self.assertIn(details['impression'],text)
+        self.assertIn(details['indication'],text)
+        self.assertIn('Not provided',text)
+        bad=self.a.post(f'/api/cases/{case_id}/review',json={'report_details':{'impression':'x'*3001}})
+        self.assertEqual(bad.status_code,422)
         self.a.post(f'/api/cases/{case_id}/review',json={'complete':True}).raise_for_status()
         r=self.a.get(f'/api/cases/{case_id}/report')
         text=''.join(p.extract_text() for p in PdfReader(io.BytesIO(r.content)).pages)
@@ -161,7 +175,7 @@ class WorkstationTests(unittest.TestCase):
         notes=('Long fictional clinical note with <escaped> symbols & text. '*70)+'END OF NOTES'
         self.a.post(f'/api/cases/{case_id}/review',json={'notes':notes}).raise_for_status()
         reader=PdfReader(io.BytesIO(self.a.get(f'/api/cases/{case_id}/report').content))
-        self.assertGreater(len(reader.pages),1)
+        self.assertGreater(len(reader.pages),2)
         self.assertIn('END OF NOTES',''.join(p.extract_text() for p in reader.pages))
 
     def test_validation_and_recovery(self):
