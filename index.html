@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KneeNet AI — Deep Learning Knee MRI Analysis</title>
+<meta name="description" content="KneeNet is a ResNet-50 ensemble detecting knee abnormalities, ACL tears and meniscus tears from MRI scans with macro AUROC 0.880.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* ───────────────── RESET & TOKENS ───────────────── */
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#0d0c11;--txt:#ffffff;--nav:#b9b8bb;--muted:#d3d3d7;
+  --teal:#9ff0ec;--kicker:#bdf7ee;--logo:#bcbcbf;
+  --g1:#4d19b1;--g2:#6f5adc;
+  --glass-bg:rgba(255,255,255,.02);--glass-border:rgba(255,255,255,.16);
+  --font-head:'DM Sans',sans-serif;--font-body:'Inter',sans-serif;
+  /* Unit: 1u = vh/1455, min 0.468px */
+  --u:max(0.0687vh, 0.468px);
+  /* Mobile fluid factor */
+  --f:clamp(.55px, .449px + .0284vw, .76px);
+}
+html{background:var(--bg);color:var(--txt);font-family:var(--font-body);
+  -webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;
+  scrollbar-color:#222 var(--bg)}
+body{min-height:100vh;overflow-x:hidden}
+
+/* ───────────────── DESKTOP WRAPPER ───────────────── */
+.page{
+  position:relative;width:100%;
+  height:100vh;          /* one screen on desktop */
+  max-width:calc(2048 * var(--u));
+  margin:0 auto;overflow:hidden;
+  display:flex;flex-direction:column;
+}
+
+/* ───────────────── HEADER ───────────────── */
+.hdr{
+  display:flex;align-items:center;justify-content:space-between;
+  height:calc(148 * var(--u));padding:0 calc(80 * var(--u));
+  position:relative;z-index:20;
+  opacity:0;transform:translateY(calc(-30 * var(--u)));
+}
+.hdr.on{animation:riseIn .7s cubic-bezier(.22,1,.36,1) forwards}
+
+.logo{display:flex;align-items:center;gap:calc(18 * var(--u));text-decoration:none}
+.logo-tile{
+  width:calc(70 * var(--u));height:calc(69 * var(--u));
+  border-radius:calc(14 * var(--u));
+  background:linear-gradient(135deg,var(--g1),var(--g2));
+  display:grid;place-items:center;
+  font-family:var(--font-head);font-weight:700;
+  font-size:calc(36 * var(--u));color:#fff;
+  box-shadow:0 0 calc(30 * var(--u)) rgba(111,90,220,.45);
+  position:relative;
+}
+.logo-tile::after{
+  content:'';position:absolute;inset:0;border-radius:inherit;
+  background:radial-gradient(circle at 40% 40%,rgba(255,255,255,.25),transparent 60%);
+}
+.logo-mark{
+  font-family:var(--font-head);font-weight:700;
+  font-size:calc(32 * var(--u));letter-spacing:-.02em;color:var(--txt);
+}
+.logo-mark sup{
+  font-size:calc(14 * var(--u));color:var(--teal);font-weight:600;
+  vertical-align:super;margin-left:calc(4 * var(--u));
+}
+
+.nav{display:flex;gap:calc(44 * var(--u));list-style:none}
+.nav a{
+  font-size:calc(19 * var(--u));color:var(--nav);text-decoration:none;
+  transition:color .25s;font-weight:500;
+}
+.nav a:hover{color:var(--txt)}
+
+.hdr-btn{
+  height:calc(63 * var(--u));padding:0 calc(36 * var(--u));
+  border-radius:calc(32 * var(--u));border:1px solid var(--glass-border);
+  background:var(--glass-bg);backdrop-filter:blur(8px) brightness(1.15) saturate(.8);
+  -webkit-backdrop-filter:blur(8px) brightness(1.15) saturate(.8);
+  color:var(--txt);font-family:var(--font-body);font-weight:600;
+  font-size:calc(18 * var(--u));cursor:pointer;
+  transition:border-color .3s,background .3s;white-space:nowrap;
+}
+.hdr-btn:hover{border-color:var(--teal);background:rgba(159,240,236,.06)}
+
+/* Hamburger (mobile) */
+.hamburger{display:none;background:none;border:none;cursor:pointer;padding:8px}
+.hamburger span{display:block;width:24px;height:2px;background:var(--nav);margin:5px 0;
+  border-radius:2px;transition:transform .3s,opacity .3s}
+.hamburger.open span:nth-child(1){transform:rotate(45deg) translate(5px,5px)}
+.hamburger.open span:nth-child(2){opacity:0}
+.hamburger.open span:nth-child(3){transform:rotate(-45deg) translate(5px,-5px)}
+
+.mobile-menu{
+  display:none;position:absolute;top:100%;left:16px;right:16px;
+  background:var(--glass-bg);border:1px solid var(--glass-border);
+  backdrop-filter:blur(16px) brightness(1.15) saturate(.8);
+  -webkit-backdrop-filter:blur(16px) brightness(1.15) saturate(.8);
+  border-radius:16px;padding:20px;z-index:100;
+  flex-direction:column;gap:16px;
+}
+.mobile-menu.open{display:flex}
+.mobile-menu a{color:var(--nav);text-decoration:none;font-size:16px;font-weight:500;
+  padding:8px 0;transition:color .2s}
+.mobile-menu a:hover{color:var(--txt)}
+
+/* ───────────────── BODY CONTENT ───────────────── */
+.body-wrap{
+  flex:1;display:flex;align-items:center;
+  padding:0 calc(80 * var(--u));position:relative;
+}
+
+/* LEFT COLUMN */
+.left{
+  width:calc(820 * var(--u));flex-shrink:0;
+  padding-left:calc(70 * var(--u));
+  display:flex;flex-direction:column;
+  justify-content:center;position:relative;z-index:10;
+}
+
+/* Headline with clip masks */
+.hl{margin-bottom:calc(36 * var(--u))}
+.hl-line{
+  overflow:hidden; /* clip mask */
+}
+.hl-line span{
+  display:block;
+  font-family:var(--font-head);font-weight:700;
+  font-size:calc(104 * var(--u));line-height:calc(122 * var(--u));
+  letter-spacing:-.03em;
+  background:linear-gradient(90deg,#ffffff 20%,#8a8a90 100%);
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+  background-clip:text;
+  opacity:0;transform:translateY(100%);
+}
+.hl-line span.on{animation:clipRise .65s cubic-bezier(.22,1,.36,1) forwards}
+
+.subline{
+  font-size:calc(29.5 * var(--u));line-height:1.55;
+  color:var(--muted);max-width:calc(680 * var(--u));
+  margin-bottom:calc(48 * var(--u));
+  opacity:0;transform:translateY(calc(24 * var(--u)));
+}
+.subline.on{animation:riseIn .6s cubic-bezier(.22,1,.36,1) forwards}
+
+/* Buttons */
+.btns{display:flex;gap:calc(22 * var(--u));margin-bottom:calc(56 * var(--u));
+  opacity:0;transform:translateY(calc(24 * var(--u)))}
+.btns.on{animation:riseIn .6s cubic-bezier(.22,1,.36,1) forwards}
+
+.btn{
+  height:calc(85 * var(--u));padding:0 calc(44 * var(--u));
+  border-radius:calc(43 * var(--u));border:none;
+  font-family:var(--font-body);font-weight:600;
+  font-size:calc(22 * var(--u));cursor:pointer;
+  display:inline-flex;align-items:center;gap:calc(10 * var(--u));
+  transition:transform .25s,box-shadow .35s;white-space:nowrap;
+}
+.btn:hover{transform:translateY(-2px)}
+.btn-primary{
+  background:linear-gradient(135deg,var(--g1),var(--g2));color:#fff;
+  box-shadow:0 calc(8 * var(--u)) calc(32 * var(--u)) rgba(77,25,177,.4);
+}
+.btn-primary:hover{box-shadow:0 calc(12 * var(--u)) calc(48 * var(--u)) rgba(77,25,177,.55)}
+.btn-glass{
+  background:var(--glass-bg);color:var(--txt);
+  border:1px solid var(--glass-border);
+  backdrop-filter:blur(8px) brightness(1.15) saturate(.8);
+  -webkit-backdrop-filter:blur(8px) brightness(1.15) saturate(.8);
+}
+.btn-glass:hover{border-color:var(--teal)}
+
+/* Stats */
+.stats{
+  display:flex;gap:calc(48 * var(--u));
+  opacity:0;transform:translateY(calc(24 * var(--u)));
+}
+.stats.on{animation:riseIn .6s cubic-bezier(.22,1,.36,1) forwards}
+
+.stat{display:flex;flex-direction:column;position:relative;
+  padding-right:calc(48 * var(--u))}
+.stat:not(:last-child)::after{
+  content:'';position:absolute;right:0;top:10%;height:80%;
+  width:1px;background:rgba(255,255,255,.1);
+}
+.stat-val{
+  font-family:var(--font-head);font-weight:700;
+  font-size:calc(42 * var(--u));color:var(--txt);line-height:1.15;
+}
+.stat-label{font-size:calc(17 * var(--u));color:var(--nav);margin-top:calc(4 * var(--u))}
+
+/* ───────────────── RIGHT – CANVAS ART ───────────────── */
+.right{
+  position:absolute;
+  right:calc(-60 * var(--u));
+  top:50%;transform:translateY(-50%);
+  width:calc(1120 * var(--u));height:calc(1120 * var(--u));
+  z-index:1;
+}
+#mriCanvas{width:100%;height:100%;display:block;border-radius:calc(24 * var(--u))}
+
+/* Radial fade mask on canvas container */
+.right::after{
+  content:'';position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(ellipse 70% 70% at center,transparent 40%,var(--bg) 80%);
+  border-radius:calc(24 * var(--u));
+  z-index:2;
+}
+
+/* ───────────────── GLASS CARDS ───────────────── */
+.cards{position:absolute;inset:0;z-index:5;pointer-events:none}
+.card{
+  position:absolute;
+  width:calc(430 * var(--u));
+  padding:calc(28 * var(--u)) calc(32 * var(--u));
+  border-radius:calc(18 * var(--u));
+  background:var(--glass-bg);
+  border:1px solid var(--glass-border);
+  backdrop-filter:blur(8px) brightness(1.15) saturate(.8);
+  -webkit-backdrop-filter:blur(8px) brightness(1.15) saturate(.8);
+  pointer-events:auto;
+  opacity:0;transform:translateY(calc(40 * var(--u)));
+  transition:border-color .3s;
+}
+.card:hover{border-color:rgba(159,240,236,.3)}
+.card.on{animation:cardLift .7s cubic-bezier(.22,1,.36,1) forwards}
+
+.card-1{left:calc(60 * var(--u));top:calc(140 * var(--u))}
+.card-2{right:calc(80 * var(--u));top:calc(420 * var(--u))}
+.card-3{left:calc(100 * var(--u));bottom:calc(160 * var(--u))}
+
+.card-top{display:flex;align-items:center;justify-content:space-between;
+  margin-bottom:calc(14 * var(--u))}
+.card-kicker{
+  font-size:calc(13 * var(--u));font-weight:600;letter-spacing:.12em;
+  color:var(--kicker);text-transform:uppercase;
+}
+.card-badge{
+  font-family:var(--font-head);font-weight:700;
+  font-size:calc(20 * var(--u));color:var(--teal);
+  background:rgba(159,240,236,.08);
+  padding:calc(4 * var(--u)) calc(14 * var(--u));
+  border-radius:calc(8 * var(--u));
+}
+.card-body{display:flex;align-items:flex-start;gap:calc(16 * var(--u))}
+.card-icon{
+  width:calc(44 * var(--u));height:calc(44 * var(--u));flex-shrink:0;
+  margin-top:calc(2 * var(--u));
+}
+.card-icon svg{width:100%;height:100%}
+.card-title{
+  font-size:calc(21 * var(--u));line-height:1.45;color:var(--muted);font-weight:500;
+}
+
+/* ───────────────── BOTTOM ROW ───────────────── */
+.bottom{
+  text-align:center;
+  padding:calc(24 * var(--u)) 0 calc(20 * var(--u));
+  font-size:calc(16 * var(--u));color:var(--nav);
+  position:relative;z-index:10;
+  opacity:0;
+}
+.bottom.on{animation:fadeIn .8s ease forwards}
+
+/* ───────────────── KEYFRAMES ───────────────── */
+@keyframes riseIn{
+  from{opacity:0;transform:translateY(calc(30 * var(--u)))}
+  to{opacity:1;transform:translateY(0)}
+}
+@keyframes clipRise{
+  from{opacity:0;transform:translateY(100%)}
+  to{opacity:1;transform:translateY(0)}
+}
+@keyframes cardLift{
+  from{opacity:0;transform:translateY(calc(40 * var(--u)))}
+  to{opacity:1;transform:translateY(0)}
+}
+@keyframes fadeIn{
+  from{opacity:0}to{opacity:1}
+}
+
+/* ───────────────── REDUCED MOTION ───────────────── */
+@media(prefers-reduced-motion:reduce){
+  .hdr,.hl-line span,.subline,.btns,.stats,.card,.bottom{
+    opacity:1!important;transform:none!important;animation:none!important;
+  }
+}
+
+/* ───────────────── MOBILE ───────────────── */
+@media(max-width:1024px){
+  :root{--u:var(--f)}
+  .page{height:auto;min-height:100vh;padding:0 clamp(16px,4vw,40px)}
+  .hdr{
+    height:auto;padding:20px 0;flex-wrap:wrap;
+    opacity:1;transform:none;animation:none;
+  }
+  .nav,.hdr-btn{display:none}
+  .hamburger{display:block}
+  .body-wrap{flex-direction:column;padding:0;align-items:stretch}
+  .left{width:100%;padding-left:0;order:1}
+  .hl-line span{font-size:clamp(36px,8vw,64px);line-height:1.15}
+  .subline{font-size:clamp(14px,3.2vw,20px);max-width:100%}
+  .btns{flex-wrap:wrap}
+  .btn{height:52px;padding:0 28px;font-size:15px;border-radius:26px}
+  .stats{gap:24px;flex-wrap:wrap}
+  .stat{padding-right:24px}
+  .stat-val{font-size:28px}
+  .stat-label{font-size:13px}
+
+  .right{
+    position:relative;right:auto;top:auto;transform:none;
+    width:100%;height:auto;aspect-ratio:1;
+    order:2;margin:32px 0 24px;
+  }
+  .right .cards{position:relative;inset:auto;display:flex;flex-direction:column;gap:16px;
+    margin-top:16px}
+  .right .card{position:relative;left:auto!important;right:auto!important;
+    top:auto!important;bottom:auto!important;
+    width:100%;opacity:1;transform:none}
+  .card-kicker{font-size:11px}
+  .card-badge{font-size:16px}
+  .card-icon{width:36px;height:36px}
+  .card-title{font-size:15px}
+  .bottom{font-size:13px;padding:16px 0 24px;order:4;opacity:1}
+}
+
+/* ───────────────── SUBTLE AMBIENT GLOW ───────────────── */
+.page::before{
+  content:'';position:absolute;
+  width:calc(900 * var(--u));height:calc(900 * var(--u));
+  right:calc(200 * var(--u));top:calc(200 * var(--u));
+  background:radial-gradient(circle,rgba(77,25,177,.12) 0%,transparent 70%);
+  pointer-events:none;z-index:0;
+}
+</style>
+</head>
+<body>
+<div class="page">
+
+  <!-- ════════════ HEADER ════════════ -->
+  <header class="hdr" id="hdr">
+    <a href="#" class="logo" aria-label="KneeNet Home">
+      <div class="logo-tile" aria-hidden="true">K</div>
+      <span class="logo-mark">KneeNet<sup>AI</sup></span>
+    </a>
+
+    <nav>
+      <ul class="nav" role="list">
+        <li><a href="#about">About</a></li>
+        <li><a href="#model">Model</a></li>
+        <li><a href="#results">Results</a></li>
+        <li><a href="#dataset">Dataset</a></li>
+        <li><a href="http://127.0.0.1:7860">Demo</a></li>
+        <li><a href="#paper">Paper</a></li>
+      </ul>
+    </nav>
+
+    <button class="hdr-btn desktop-only" type="button" onclick="window.location.href='http://127.0.0.1:7860'">Launch Demo</button>
+
+    <button class="hamburger" id="burger" aria-label="Menu" aria-expanded="false">
+      <span></span><span></span><span></span>
+    </button>
+
+    <div class="mobile-menu" id="mobileMenu" role="navigation">
+      <a href="#about">About</a><a href="#model">Model</a>
+      <a href="#results">Results</a><a href="#dataset">Dataset</a>
+      <a href="http://127.0.0.1:7860">Demo</a><a href="#paper">Paper</a>
+      <button class="hdr-btn" style="margin-top:8px;width:100%" onclick="window.location.href='http://127.0.0.1:7860'">Launch Demo</button>
+    </div>
+  </header>
+
+  <!-- ════════════ BODY ════════════ -->
+  <div class="body-wrap">
+
+    <!-- LEFT COLUMN -->
+    <div class="left">
+      <div class="hl">
+        <div class="hl-line"><span id="hl1">Detecting tears</span></div>
+        <div class="hl-line"><span id="hl2">before they</span></div>
+        <div class="hl-line"><span id="hl3">become injuries.</span></div>
+      </div>
+
+      <p class="subline" id="subline">
+        A ResNet-50 ensemble trained on 1,250 knee MRI exams across three imaging planes, achieving macro AUROC 0.880 on 226 held-out scans.
+      </p>
+
+      <div class="btns" id="btns">
+        <button class="btn btn-primary" type="button" onclick="window.location.href='http://127.0.0.1:7860'">
+          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21"/></svg>
+          Try the Demo
+        </button>
+        <button class="btn btn-glass" type="button">
+          <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+          Read the Paper
+        </button>
+      </div>
+
+      <div class="stats" id="stats">
+        <div class="stat">
+          <span class="stat-val">0.880</span>
+          <span class="stat-label">macro AUROC</span>
+        </div>
+        <div class="stat">
+          <span class="stat-val">1,250</span>
+          <span class="stat-label">MRI exams</span>
+        </div>
+        <div class="stat">
+          <span class="stat-val">3</span>
+          <span class="stat-label">imaging planes</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT – CANVAS ARTWORK + CARDS -->
+    <div class="right" id="artWrap">
+      <canvas id="mriCanvas"></canvas>
+
+      <!-- GLASS CARDS (inside .right so positions are relative to artwork) -->
+      <div class="cards" id="cardsWrap">
+        <!-- Card 1 – Abnormality -->
+        <div class="card card-1" id="card1">
+          <div class="card-top">
+            <span class="card-kicker">ABNORMALITY</span>
+            <span class="card-badge">0.880</span>
+          </div>
+          <div class="card-body">
+            <div class="card-icon">
+              <svg viewBox="0 0 44 44" fill="none">
+                <circle cx="22" cy="22" r="16" stroke="#9ff0ec" stroke-width="1.5" opacity=".6"/>
+                <circle cx="22" cy="22" r="9" stroke="#9ff0ec" stroke-width="1.5"/>
+                <line x1="22" y1="2" x2="22" y2="10" stroke="#9ff0ec" stroke-width="1.2" opacity=".4"/>
+                <line x1="22" y1="34" x2="22" y2="42" stroke="#9ff0ec" stroke-width="1.2" opacity=".4"/>
+                <line x1="2" y1="22" x2="10" y2="22" stroke="#9ff0ec" stroke-width="1.2" opacity=".4"/>
+                <line x1="34" y1="22" x2="42" y2="22" stroke="#9ff0ec" stroke-width="1.2" opacity=".4"/>
+                <circle cx="22" cy="22" r="3" fill="#9ff0ec" opacity=".5"/>
+              </svg>
+            </div>
+            <span class="card-title">General scan<br>irregularity detection.</span>
+          </div>
+        </div>
+
+        <!-- Card 2 – ACL Tear -->
+        <div class="card card-2" id="card2">
+          <div class="card-top">
+            <span class="card-kicker">ACL TEAR</span>
+            <span class="card-badge">0.901</span>
+          </div>
+          <div class="card-body">
+            <div class="card-icon">
+              <svg viewBox="0 0 44 44" fill="none">
+                <ellipse cx="22" cy="14" rx="8" ry="10" stroke="#9ff0ec" stroke-width="1.5" opacity=".5"/>
+                <ellipse cx="22" cy="32" rx="8" ry="8" stroke="#9ff0ec" stroke-width="1.5" opacity=".5"/>
+                <path d="M18 20 C18 24 16 26 18 28" stroke="#9ff0ec" stroke-width="2" stroke-linecap="round"/>
+                <path d="M26 20 C26 24 28 26 26 28" stroke="#9ff0ec" stroke-width="2" stroke-linecap="round"/>
+                <line x1="20" y1="22" x2="24" y2="26" stroke="#9ff0ec" stroke-width="2.2" stroke-linecap="round"/>
+                <circle cx="22" cy="24" r="2" fill="#9ff0ec" opacity=".45"/>
+              </svg>
+            </div>
+            <span class="card-title">Anterior cruciate<br>ligament injury.</span>
+          </div>
+        </div>
+
+        <!-- Card 3 – Meniscus Tear -->
+        <div class="card card-3" id="card3">
+          <div class="card-top">
+            <span class="card-kicker">MENISCUS TEAR</span>
+            <span class="card-badge">0.861</span>
+          </div>
+          <div class="card-body">
+            <div class="card-icon">
+              <svg viewBox="0 0 44 44" fill="none">
+                <path d="M10 22 C10 12 22 8 22 8 C22 8 34 12 34 22 C34 32 22 36 22 36 C22 36 10 32 10 22Z" stroke="#9ff0ec" stroke-width="1.5" opacity=".5"/>
+                <path d="M14 22 C14 16 22 13 22 13 C22 13 30 16 30 22 C30 28 22 31 22 31 C22 31 14 28 14 22Z" stroke="#9ff0ec" stroke-width="1.5"/>
+                <path d="M18 20 L22 18 L26 21" stroke="#9ff0ec" stroke-width="1.8" stroke-linecap="round" opacity=".7"/>
+                <circle cx="22" cy="23" r="2.5" fill="#9ff0ec" opacity=".4"/>
+                <line x1="19" y1="26" x2="25" y2="26" stroke="#9ff0ec" stroke-width="1.2" stroke-linecap="round" opacity=".5"/>
+              </svg>
+            </div>
+            <span class="card-title">Cartilage cushion<br>damage detection.</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ════════════ BOTTOM ROW ════════════ -->
+  <div class="bottom" id="bottom">
+    Built on Stanford MRNet · ResNet-50 · PyTorch · Gradio · Research prototype — not for clinical use
+  </div>
+
+</div>
+
+<script>
+/* ═══════════════════════════════════════════════════
+   CANVAS MRI VISUALISATION
+   ═══════════════════════════════════════════════════ */
+(function(){
+  const canvas = document.getElementById('mriCanvas');
+  const ctx = canvas.getContext('2d');
+  let W, H, cx, cy, time = 0, particles = [], dpr;
+
+  function resize(){
+    const rect = canvas.parentElement.getBoundingClientRect();
+    dpr = window.devicePixelRatio || 1;
+    W = rect.width; H = rect.height;
+    canvas.width = W * dpr; canvas.height = H * dpr;
+    canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    cx = W / 2; cy = H / 2;
+    initParticles();
+  }
+
+  function initParticles(){
+    particles = [];
+    const count = Math.min(Math.floor(W * H / 2800), 120);
+    for(let i = 0; i < count; i++){
+      particles.push({
+        x: Math.random() * W,
+        y: Math.random() * H,
+        r: Math.random() * 2.2 + 0.6,
+        vx: (Math.random() - 0.5) * 0.25,
+        vy: (Math.random() - 0.5) * 0.25,
+        alpha: Math.random() * 0.5 + 0.2,
+        hue: Math.random() > 0.5 ? 175 : 260 // teal or violet
+      });
+    }
+  }
+
+  function drawGrid(){
+    ctx.strokeStyle = 'rgba(255,255,255,.025)';
+    ctx.lineWidth = 0.5;
+    const step = W / 22;
+    for(let x = 0; x < W; x += step){
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+    }
+    for(let y = 0; y < H; y += step){
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+    }
+  }
+
+  function drawRings(){
+    const ringCount = 8;
+    for(let i = 0; i < ringCount; i++){
+      const base = (W * 0.06) + i * (W * 0.055);
+      const pulse = Math.sin(time * 0.4 + i * 0.7) * W * 0.012;
+      const rx = base + pulse;
+      const ry = rx * (0.7 + Math.sin(time * 0.15 + i) * 0.08);
+      const t = i / ringCount;
+      // Teal → violet gradient
+      const r2 = Math.round(77 + (159 - 77) * (1 - t));
+      const g = Math.round(25 + (240 - 25) * (1 - t));
+      const b = Math.round(177 + (236 - 177) * (1 - t));
+      const alpha = 0.08 + (1 - t) * 0.14;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, ry, time * 0.05 + i * 0.3, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(${r2},${g},${b},${alpha})`;
+      ctx.lineWidth = 1.2 + (1 - t) * 1;
+      ctx.stroke();
+    }
+  }
+
+  function drawGlow(){
+    const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, W * 0.32);
+    grad.addColorStop(0, 'rgba(159,240,236,.06)');
+    grad.addColorStop(0.3, 'rgba(111,90,220,.04)');
+    grad.addColorStop(1, 'transparent');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  function drawParticles(){
+    for(const p of particles){
+      p.x += p.vx; p.y += p.vy;
+      if(p.x < 0) p.x = W; if(p.x > W) p.x = 0;
+      if(p.y < 0) p.y = H; if(p.y > H) p.y = 0;
+      const flicker = 0.6 + Math.sin(time * 2 + p.x * 0.01) * 0.4;
+      const a = p.alpha * flicker;
+      if(p.hue === 175){
+        ctx.fillStyle = `rgba(159,240,236,${a})`;
+      } else {
+        ctx.fillStyle = `rgba(111,90,220,${a})`;
+      }
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawScanLine(){
+    const y = (cy + Math.sin(time * 0.35) * H * 0.35);
+    const grad = ctx.createLinearGradient(0, y - 1, 0, y + 1);
+    grad.addColorStop(0, 'transparent');
+    grad.addColorStop(0.5, 'rgba(159,240,236,.08)');
+    grad.addColorStop(1, 'transparent');
+    ctx.fillStyle = grad;
+    ctx.fillRect(W * 0.1, y - 12, W * 0.8, 24);
+  }
+
+  function frame(ts){
+    time = ts * 0.001;
+    ctx.clearRect(0, 0, W, H);
+    // Dark fill
+    ctx.fillStyle = '#0a090e';
+    ctx.fillRect(0, 0, W, H);
+    drawGrid();
+    drawGlow();
+    drawRings();
+    drawScanLine();
+    drawParticles();
+    requestAnimationFrame(frame);
+  }
+
+  window.addEventListener('resize', resize);
+  resize();
+  requestAnimationFrame(frame);
+})();
+
+/* ═══════════════════════════════════════════════════
+   ENTRANCE ANIMATIONS
+   ═══════════════════════════════════════════════════ */
+(function(){
+  const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  if(prefersReduced){
+    // Show everything immediately
+    document.querySelectorAll('.hdr,.hl-line span,.subline,.btns,.stats,.card,.bottom')
+      .forEach(el => { el.style.opacity = '1'; el.style.transform = 'none'; });
+    return;
+  }
+
+  function animate(el, cls, delay){
+    setTimeout(() => el.classList.add(cls), delay);
+  }
+
+  const hdr = document.getElementById('hdr');
+  const hl1 = document.getElementById('hl1');
+  const hl2 = document.getElementById('hl2');
+  const hl3 = document.getElementById('hl3');
+  const subline = document.getElementById('subline');
+  const btns = document.getElementById('btns');
+  const stats = document.getElementById('stats');
+  const card1 = document.getElementById('card1');
+  const card2 = document.getElementById('card2');
+  const card3 = document.getElementById('card3');
+  const bottom = document.getElementById('bottom');
+
+  let d = 100;
+  animate(hdr,     'on', d);       d += 250;
+  animate(hl1,     'on', d);       d += 120;
+  animate(hl2,     'on', d);       d += 120;
+  animate(hl3,     'on', d);       d += 200;
+  animate(subline, 'on', d);       d += 150;
+  animate(btns,    'on', d);       d += 150;
+  animate(stats,   'on', d);       d += 200;
+  animate(card1,   'on', d);       d += 120;
+  animate(card2,   'on', d);       d += 120;
+  animate(card3,   'on', d);       d += 200;
+  animate(bottom,  'on', d);
+})();
+
+/* ═══════════════════════════════════════════════════
+   HAMBURGER MENU
+   ═══════════════════════════════════════════════════ */
+(function(){
+  const burger = document.getElementById('burger');
+  const menu = document.getElementById('mobileMenu');
+  burger.addEventListener('click', () => {
+    const open = burger.classList.toggle('open');
+    menu.classList.toggle('open');
+    burger.setAttribute('aria-expanded', open);
+  });
+  // Close on link click
+  menu.querySelectorAll('a').forEach(a => {
+    a.addEventListener('click', () => {
+      burger.classList.remove('open');
+      menu.classList.remove('open');
+      burger.setAttribute('aria-expanded', 'false');
+    });
+  });
+})();
+</script>
+</body>
+</html>
