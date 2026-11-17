@@ -9,7 +9,13 @@ python workstation.py
 ```
 
 Open **http://127.0.0.1:7861**. Leave the terminal running during the demonstration.
-On the first visit, create a local staff account with a username, display name, and a password of at least 12 characters. There is no preset password. Subsequent visits show the sign-in screen.
+Sign in with your existing staff account. Browser registration is disabled, including on a fresh installation. The application owner creates the first and any additional accounts locally:
+
+```powershell
+python workstation.py --add-user reviewer
+```
+
+Enter a display name and a password of at least 12 characters when prompted. There is no preset password. This requires access to the computer and terminal; it is not an in-app administrator role. Existing accounts remain valid.
 
 The existing Gradio demonstration remains available separately with `python app.py` on port 7860. Its source, model, weights, preprocessing, and thresholds have not been changed.
 
@@ -18,13 +24,13 @@ The existing Gradio demonstration remains available separately with `python app.
 1. Sign in. Explain that the worklist is stored locally and scoped to the signed-in staff account.
 2. Select **New examination**. Use a fictional display name and case ID such as `DEMO-001`. Leave knee side as **Not specified** for supplied examples: their actual side is not inferred.
 3. Choose **Example 0046**. Create the examination. All three views appear before analysis.
-4. Scroll through the axial, coronal, and sagittal slices. Explain that only 16 evenly sampled slices per view enter the model. A label identifies sampled slices.
+4. Scroll through the axial, coronal, and sagittal slices. Explain that only 16 evenly sampled slices per view enter the model. The technical details explain sampling; all source slices remain available for viewing.
 5. Select **Run AI analysis**. The first run loads the existing model and performs its original self-checks, so allow extra startup time. The page shows actual processing stages.
-6. Explain the three model scores and their validation-set thresholds. The scores are not percentage accuracy, injury severity, or calibrated probabilities.
-7. Select **ACL contribution**, then use **Show contribution slice** for each view. Adjust opacity and compare against **Original images**. Brightness and contrast affect display only. Use the enlarge button for a larger image.
+6. Read the three finding labels next to the images: flagged by model, near decision threshold, or not detected by model. Open **Show technical details** only if you need the unchanged scores and thresholds. Scores are not percentage accuracy, injury severity, or calibrated probabilities.
+7. Select **ACL tear** under **Image highlights**, then use **Show highlighted slice** for each view. Use **Off — original images** for comparison. Opacity, brightness and contrast are inside the collapsed **Image adjustments** section and affect display only. Use the enlarge button for a larger image.
 8. Open **Review & report**. Record a decision for each finding and enter a demonstration note. Save a draft, then select **Complete demo review**.
 9. Download **Review report** and **Detailed model report**. The first contains case details and reviewer notes; the second preserves the original model's detailed PDF including image highlights.
-10. Return to **Completed reviews** and reopen the examination. Show the saved notes and **Activity history**. If a correction is needed, select **Reopen review**; earlier notes remain in the history.
+10. Return to **Examinations**, select the **Completed** status filter, and reopen the examination. Show the saved notes and the expandable **Activity history** in the review section. If a correction is needed, select **Reopen review**; earlier notes remain in the history.
 
 The other supplied examples are 0012 (dataset labels: none of the three findings) and 0019 (abnormality and meniscus). Dataset labels are displayed separately from model predictions; imperfect predictions should not be presented as ground truth.
 
@@ -48,7 +54,7 @@ The implemented architecture is a **three-plane ResNet-50 ensemble with max-pool
 
 ## Before the review
 
-- Run the app once, create your account, and analyze each example you intend to show. This gives you saved results if live analysis is interrupted.
+- Run the app once, sign in with your owner-created account, and analyze each example you intend to show. This gives you saved results if live analysis is interrupted.
 - Keep the laptop powered and avoid starting training jobs during the demonstration.
 - Ensure the original `runs/`, `examples/`, training/data CSVs, and local dataset files remain in place. Importing the original engine still needs these assets for its existing startup checks.
 - If the port is occupied, use `python workstation.py --port 7863` and open that port instead.
@@ -69,3 +75,7 @@ python -m unittest discover -s tests -v
 Tests cover account isolation, session/CSRF enforcement, invalid scans, duplicate analysis prevention, review completion/reopening, PDF response generation, and interrupted-job recovery. They use a temporary database and synthetic scans, not your saved cases.
 
 During development, real inference on examples 0012, 0046, and 0019 was compared against direct calls to the original app. All per-plane and final averaged scores matched exactly in the existing local environment.
+
+## Simplified interface
+
+The login page has a show/hide password control. The examination list uses status filters instead of separate dashboards. Findings are shown before numeric scores; technical details, reference labels, image adjustments, and activity history are collapsed by default. Reviewer edits show **Unsaved changes** until saved; review-report download is blocked while edits are unsaved.

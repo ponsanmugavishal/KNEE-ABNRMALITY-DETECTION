@@ -210,12 +210,9 @@ def session(request: Request):
 
 @app.post("/api/setup")
 def setup(body: Credentials):
-    with db() as conn:
-        conn.execute("BEGIN IMMEDIATE")
-        if conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]:
-            raise HTTPException(409, "Setup is complete. Sign in with your staff account.")
-        add_user(conn, body.username, body.name, body.password)
-    return {"ok": True}
+    # Keep an explicit refusal for old browser tabs as well as new requests.
+    # Account provisioning is available only to the local application owner via CLI.
+    raise HTTPException(403, "Account creation is restricted to the application owner. Contact the owner for access.")
 
 
 @app.post("/api/login")
@@ -553,5 +550,5 @@ if __name__ == "__main__":
     else:
         import uvicorn
         print(f"KneeNet workstation: http://127.0.0.1:{args.port}")
-        print("Use fictional case details for demonstrations. First visit creates your local staff account.")
+        print("Staff sign-in only. To create an account locally: python workstation.py --add-user USERNAME")
         uvicorn.run(app, host="127.0.0.1", port=args.port, access_log=False)

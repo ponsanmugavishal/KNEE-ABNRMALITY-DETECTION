@@ -80,20 +80,24 @@ async function api(path, options = {}) {
 function showAuth(setup) {
   $("workspace").hidden = true;
   $("auth-screen").hidden = false;
-  $("name-label").hidden = !setup;
-  $("auth-name").required = setup;
-  $("password-help").hidden = !setup;
-  $("auth-password").minLength = setup ? 12 : 1;
-  $("auth-password").autocomplete = setup ? "new-password" : "current-password";
-  $("auth-title").textContent = setup
-    ? "Your workspace starts here."
-    : "Welcome back.";
-  $("auth-description").textContent = setup
-    ? "Create the first staff account on this laptop."
-    : "Sign in to your local review workspace.";
-  $("auth-submit").textContent = setup ? "Create local account →" : "Sign in →";
-  $("auth-form").dataset.setup = String(setup);
+  $("auth-password").type = "password";
+  $("toggle-password").textContent = "Show";
+  $("toggle-password").setAttribute("aria-label", "Show password");
+  $("toggle-password").setAttribute("aria-pressed", "false");
+  $("owner-help").textContent = setup
+    ? "No staff account is configured. Ask the application owner to create one using the local account setup command."
+    : "Need access? Contact the application owner. Accounts cannot be created here.";
 }
+$("toggle-password").addEventListener("click", () => {
+  const reveal = $("auth-password").type === "password";
+  $("auth-password").type = reveal ? "text" : "password";
+  $("toggle-password").textContent = reveal ? "Hide" : "Show";
+  $("toggle-password").setAttribute(
+    "aria-label",
+    reveal ? "Hide password" : "Show password",
+  );
+  $("toggle-password").setAttribute("aria-pressed", String(reveal));
+});
 async function boot() {
   try {
     session = await api("/api/session");
@@ -118,17 +122,14 @@ async function boot() {
 }
 $("auth-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const button = $("auth-submit"),
-    setup = e.currentTarget.dataset.setup === "true";
+  const button = $("auth-submit");
   button.disabled = true;
   $("auth-error").textContent = "";
   try {
     const body = {
       username: $("auth-username").value,
       password: $("auth-password").value,
-      name: $("auth-name").value,
     };
-    if (setup) await api("/api/setup", { method: "POST", body });
     await api("/api/login", { method: "POST", body });
     $("auth-password").value = "";
     await boot();
@@ -181,29 +182,12 @@ async function showPage(next) {
   reviewDirty = false;
   clearTimeout(pollTimer);
   $("case-page").hidden = true;
-  $("list-page").hidden = next === "about";
-  $("about-page").hidden = next !== "about";
-  $("page-label").textContent =
-    next === "about"
-      ? "About the model"
-      : next === "reports"
-        ? "Completed reviews"
-        : "Examinations";
+  $("list-page").hidden = false;
+  $("page-label").textContent = "Examinations";
   document
     .querySelectorAll("[data-page]")
     .forEach((b) => b.classList.toggle("active", b.dataset.page === next));
-  if (next !== "about") {
-    $("list-title").textContent =
-      next === "reports" ? "Completed reviews" : "Examination worklist";
-    $("list-description").textContent =
-      next === "reports"
-        ? "Revisit your reviewed examinations and export their reports."
-        : "From the first view to the final review. Keep every examination in focus.";
-    $("table-title").textContent =
-      next === "reports" ? "Reviewed examinations" : "All examinations";
-    $("status-filter").hidden = next === "reports";
-    await refreshCases();
-  }
+  await refreshCases();
 }
 async function refreshCases() {
   const rows = await api("/api/cases");
@@ -221,33 +205,6 @@ async function refreshCases() {
     );
 }
 function renderList() {
-  const metrics = [
-    ["Total examinations", cases.length, "All saved cases", "▦"],
-    [
-      "Ready / processing",
-      cases.filter((c) => ["ready", "processing"].includes(c.status)).length,
-      "Prepared for analysis",
-      "◷",
-    ],
-    [
-      "Awaiting review",
-      cases.filter((c) => c.status === "review").length,
-      "Ready for your interpretation",
-      "▤",
-    ],
-    [
-      "Completed reviews",
-      cases.filter((c) => c.status === "completed").length,
-      "Documented and saved",
-      "✓",
-    ],
-  ];
-  $("stats").innerHTML = metrics
-    .map(
-      ([label, n, note, icon]) =>
-        `<div class="stat-card"><div class="stat-label">${label}</div><span class="stat-icon" aria-hidden="true">${icon}</span><div class="stat-value">${String(n).padStart(2, "0")}</div><div class="stat-note">${note}</div></div>`,
-    )
-    .join("");
   const query = $("search").value.toLowerCase(),
     status = $("status-filter").value;
   const filtered = cases.filter(
@@ -346,13 +303,18 @@ async function openCase(id) {
     reviewDirty = false;
     activeTab = "images";
     $("list-page").hidden = true;
-    $("about-page").hidden = true;
     $("case-page").hidden = false;
     $("page-label").textContent = "Examination / " + c.patient_id;
     $("highlight-task").value = "";
     $("brightness").value = 0;
     $("contrast").value = 1;
     $("opacity").value = 0.45;
+    [
+      "display-details",
+      "technical-details",
+      "reference-details",
+      "activity-details",
+    ].forEach((id) => ($(id).open = false));
     sliceIndices = Object.fromEntries(
       planes.map((p) => [p, Math.floor(c.volumes[p].count / 2)]),
     );
@@ -501,16 +463,16 @@ function updateImage(p) {
   $(`counter-${p}`).textContent = `Slice ${sliceIndices[p] + 1}`;
   $(`image-label-${p}`).textContent =
     spot?.available && spot.slice === sliceIndices[p]
-      ? "CONTRIBUTION OVERLAY"
-      : "ORIGINAL SERIES";
+      ? "Model highlight"
+      : "Original image";
   $(`sampled-${p}`).textContent = c.volumes[p].sampled.includes(sliceIndices[p])
     ? "● Sampled by the model · centre 224 × 224 crop"
     : "○ Not among the model’s 16 sampled slices";
   $(`jump-${p}`).hidden = !task || !c.result;
   $(`jump-${p}`).disabled = !spot?.available;
   $(`jump-${p}`).textContent = spot?.available
-    ? `Show contribution slice ${spot.slice + 1} →`
-    : "No positive contribution map for this finding";
+    ? `Show highlighted slice ${spot.slice + 1}`
+    : "No highlight available";
 }
 ["opacity", "brightness", "contrast"].forEach((id) =>
   $(id).addEventListener("input", () => planes.forEach(queueImage)),
@@ -530,46 +492,77 @@ $("reset-view").addEventListener("click", () => {
   });
 });
 $("close-image").addEventListener("click", () => $("image-dialog").close());
+const resultLabel = (decision) =>
+  ({
+    found: "Flagged by model",
+    uncertain: "Near decision threshold",
+    none: "Not detected by model",
+  })[decision] || "Not analyzed";
 function renderFindings() {
   const r = activeCase.result;
+  $("go-review").disabled = !r;
+  $("technical-details").hidden = !r;
+  $("reference-details").hidden = !r?.truth;
+  $("result-alerts").innerHTML = "";
   $("findings").innerHTML = tasks
-    .map((t, i) => {
-      if (!r)
-        return `<article class="finding-card"><div class="finding-top"><h3>${names[i]}</h3><span class="finding-status">Not analyzed</span></div><div class="finding-score">—</div><p>Run analysis to see the model output.</p></article>`;
-      const d = r.decisions[i],
-        label =
-          d === "found"
-            ? "Above threshold"
-            : d === "uncertain"
-              ? "Near threshold"
-              : "Not detected";
-      return `<article class="finding-card"><div class="finding-top"><h3>${names[i]}</h3><span class="finding-status ${d}">${label}</span></div><div class="finding-score">${r.scores[i].toFixed(3)}<small>model score</small></div><div class="score-track"><span style="width:${r.scores[i] * 100}%"></span><i style="left:${r.thresholds[i] * 100}%" title="Decision threshold"></i></div><p>Decision threshold ${r.thresholds[i].toFixed(3)} · dark tick</p>${r.truth ? `<p class="truth">Dataset label: ${r.truth[t] ? "Present" : "Absent"}</p>` : ""}</article>`;
+    .map((task, i) => {
+      const decision = r?.decisions[i];
+      return `<article class="finding-card ${esc(decision || "pending")}"><h3>${names[i]}</h3><p class="finding-result">${resultLabel(decision)}</p></article>`;
     })
     .join("");
-  $("plane-comparison").hidden = !r;
-  if (r) {
-    let warnings = "";
-    tasks.forEach((t, i) => {
-      const scores = planes.map((p) => r.planes[p][i]);
-      if (Math.max(...scores) - Math.min(...scores) >= 0.4)
-        warnings += `<p class="disagreement">${names[i]}: the views differ by at least 0.40. Inspect the per-view results.</p>`;
-    });
-    $("plane-comparison").innerHTML =
-      `<h3>How the views compare</h3><table class="comparison-table"><thead><tr><th>View</th>${names.map((n) => `<th>${n}</th>`).join("")}</tr></thead><tbody>${planes.map((p) => `<tr><td>${p[0].toUpperCase() + p.slice(1)}</td>${r.planes[p].map((s) => `<td><span class="mini-bar" style="width:${s * 70}px"></span>${s.toFixed(3)}</td>`).join("")}</tr>`).join("")}</tbody></table>${warnings}<p class="helper">Final scores use the plain average of the three views. The existing model and thresholds are unchanged.</p>`;
+  if (!r) {
+    $("result-summary").textContent =
+      activeCase.status === "processing"
+        ? "Analysis is in progress."
+        : "Run analysis to view the results.";
+    return;
   }
+  const flagged = r.decisions.filter((d) => d === "found").length;
+  const uncertain = r.decisions.filter((d) => d === "uncertain").length;
+  $("result-summary").textContent = flagged
+    ? `${flagged} of 3 findings flagged.${uncertain ? " A result also needs closer review." : ""}`
+    : uncertain
+      ? "No findings flagged; a result needs closer review."
+      : "None of the three findings were flagged.";
+  const disagreement = tasks
+    .map((task, i) => {
+      const scores = planes.map((p) => r.planes[p][i]);
+      return Math.max(...scores) - Math.min(...scores) >= 0.4 ? names[i] : null;
+    })
+    .filter(Boolean);
+  if (disagreement.length)
+    $("result-alerts").innerHTML =
+      `<p class="disagreement">Views disagree for ${esc(disagreement.join(", "))}. Review the images and technical details.</p>`;
+  $("plane-comparison").innerHTML = `
+    <p class="helper">Scores are model outputs, not calibrated probabilities or injury severity.</p>
+    <div class="table-scroll"><table class="comparison-table"><thead><tr><th>Finding</th><th>Score</th><th>Threshold</th></tr></thead><tbody>
+    ${tasks.map((t, i) => `<tr><th scope="row">${names[i]}</th><td>${r.scores[i].toFixed(3)}</td><td>${r.thresholds[i].toFixed(3)}</td></tr>`).join("")}</tbody></table></div>
+    <h3>Scores by view</h3><div class="table-scroll"><table class="comparison-table"><thead><tr><th>View</th>${names.map((n) => `<th>${n}</th>`).join("")}</tr></thead><tbody>
+    ${planes.map((p) => `<tr><th scope="row">${p[0].toUpperCase() + p.slice(1)}</th>${r.planes[p].map((v) => `<td>${v.toFixed(3)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
+    <p class="helper">The model samples 16 slices per view, uses a 224 × 224 centre crop, and averages the three view scores. Decision thresholds are unchanged.</p>`;
+  $("reference-labels").innerHTML = r.truth
+    ? tasks
+        .map(
+          (t, i) =>
+            `<p><b>${names[i]}:</b> ${r.truth[t] ? "Present" : "Absent"}</p>`,
+        )
+        .join("")
+    : "";
 }
+
 document
   .querySelectorAll("[data-tab]")
   .forEach((b) => b.addEventListener("click", () => setTab(b.dataset.tab)));
 function setTab(tab) {
   activeTab = tab;
-  ["images", "review", "activity"].forEach((t) => {
+  ["images", "review"].forEach((t) => {
     $(`${t}-tab`).hidden = t !== tab;
     const b = document.querySelector(`[data-tab="${t}"]`);
     b.classList.toggle("selected", t === tab);
     b.setAttribute("aria-selected", String(t === tab));
   });
 }
+$("go-review").addEventListener("click", () => setTab("review"));
 function renderReview() {
   const c = activeCase,
     r = c.result,
@@ -583,7 +576,7 @@ function renderReview() {
   $("review-decisions").innerHTML = tasks
     .map(
       (t, i) =>
-        `<div class="review-choice"><div><b>${names[i]}</b><small>${r ? `Model score ${r.scores[i].toFixed(3)} · ${r.decisions[i]}` : "Awaiting analysis"}</small></div><select id="decision-${t}" aria-label="Review ${names[i]}" ${!r || locked ? "disabled" : ""}>${options.map((o) => `<option ${c.decisions[t] === o ? "selected" : ""}>${o}</option>`).join("")}</select></div>`,
+        `<div class="review-choice"><div><b>${names[i]}</b><small>${r ? resultLabel(r.decisions[i]) : "Awaiting analysis"}</small></div><select id="decision-${t}" aria-label="Review ${names[i]}" ${!r || locked ? "disabled" : ""}>${options.map((o) => `<option ${c.decisions[t] === o ? "selected" : ""}>${o}</option>`).join("")}</select></div>`,
     )
     .join("");
   $("review-notes").value = c.notes;
@@ -597,9 +590,9 @@ function renderReview() {
     ? `Reviewed for demonstration by ${c.reviewer} · ${date(c.reviewed_at)}`
     : !r
       ? "Run analysis before recording a review."
-      : "Draft review · changes are saved only when you select Save draft or Complete demo review.";
+      : "Save your notes before downloading the review report.";
   tasks.forEach((t) =>
-    $(`decision-${t}`).addEventListener("change", () => (reviewDirty = true)),
+    $(`decision-${t}`).addEventListener("change", () => setReviewDirty(true)),
   );
   ["review", "model"].forEach((kind) => {
     const a = $(`download-${kind}`);
@@ -607,8 +600,31 @@ function renderReview() {
     a.setAttribute("aria-disabled", String(!r));
     a.download = "";
   });
+  setReviewDirty(false);
 }
-$("review-notes").addEventListener("input", () => (reviewDirty = true));
+function setReviewDirty(value) {
+  reviewDirty = value;
+  $("save-indicator").textContent = value ? "Unsaved changes" : "Saved";
+  $("save-indicator").classList.toggle("unsaved", value);
+  // The downloaded review is always the saved record, never unsaved form text.
+  const link = $("download-review");
+  link.setAttribute("aria-disabled", String(value || !activeCase?.result));
+  link.title = value
+    ? "Save your changes before downloading the review report."
+    : "Download saved review";
+}
+$("download-review").addEventListener("click", (e) => {
+  if (reviewDirty || !activeCase?.result) {
+    e.preventDefault();
+    toast(
+      reviewDirty
+        ? "Save your changes before downloading the report."
+        : "Run analysis first.",
+      true,
+    );
+  }
+});
+$("review-notes").addEventListener("input", () => setReviewDirty(true));
 async function saveReview(complete) {
   if (!activeCase) return;
   const id = activeCase.id,
@@ -621,6 +637,9 @@ async function saveReview(complete) {
     };
   const buttons = [$("save-draft"), $("complete-review")];
   buttons.forEach((b) => (b.disabled = true));
+  const fields = [$("review-notes"), ...tasks.map((t) => $(`decision-${t}`))];
+  fields.forEach((field) => (field.disabled = true));
+  $("save-indicator").textContent = "Saving…";
   try {
     await api(`/api/cases/${id}/review`, { method: "POST", body });
     const c = await api(`/api/cases/${id}`);
@@ -636,8 +655,13 @@ async function saveReview(complete) {
   } catch (e) {
     toast(e.message, true);
   } finally {
-    if (activeCase?.id === id && activeCase.status !== "completed")
+    if (activeCase?.id === id && activeCase.status !== "completed") {
       buttons.forEach((b) => (b.disabled = false));
+      [$("review-notes"), ...tasks.map((t) => $(`decision-${t}`))].forEach(
+        (field) => (field.disabled = false),
+      );
+      setReviewDirty(reviewDirty);
+    }
   }
 }
 $("save-draft").addEventListener("click", () => saveReview(false));

@@ -22,8 +22,8 @@ class WorkstationTests(unittest.TestCase):
         self.a = TestClient(w.app)
         self.b = TestClient(w.app)
         self.password = "A-test-password-only-2026"
-        self.a.post('/api/setup', json={'username':'reviewer','name':'Demo Reviewer','password':self.password}).raise_for_status()
         with w.db() as conn:
+            w.add_user(conn, 'reviewer', 'Demo Reviewer', self.password)
             w.add_user(conn, 'second', 'Second Reviewer', self.password)
         for client, username in ((self.a,'reviewer'),(self.b,'second')):
             client.post('/api/login',json={'username':username,'password':self.password}).raise_for_status()
@@ -61,9 +61,20 @@ class WorkstationTests(unittest.TestCase):
         self.assertEqual(self.b.get('/api/cases').json(),[])
         self.assertEqual(self.a.post('/api/logout',headers={'x-csrf-token':'wrong'}).status_code,403)
         self.assertEqual(self.a.post('/api/logout',headers={'origin':'https://example.org'}).status_code,403)
-        self.assertEqual(self.a.post('/api/setup',json={'username':'intruder','name':'X','password':self.password}).status_code,409)
+        self.assertEqual(self.a.post('/api/setup',json={'username':'intruder','name':'X','password':self.password}).status_code,403)
         self.a.post('/api/logout').raise_for_status()
         self.assertFalse(self.a.get('/api/session').json()['authenticated'])
+
+    def test_browser_cannot_claim_first_account(self):
+        with w.db() as conn:
+            conn.execute('DELETE FROM sessions')
+            conn.execute('DELETE FROM users')
+        with TestClient(w.app) as anon:
+            self.assertTrue(anon.get('/api/session').json()['needs_setup'])
+            r = anon.post('/api/setup', json={'username':'intruder','name':'X','password':self.password})
+            self.assertEqual(r.status_code,403)
+        with w.db() as conn:
+            self.assertEqual(conn.execute('SELECT COUNT(*) FROM users').fetchone()[0],0)
 
     def test_review_lifecycle_preserves_scores_and_history(self):
         case_id=self.create_case()

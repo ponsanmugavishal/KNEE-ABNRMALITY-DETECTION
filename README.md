@@ -3,7 +3,9 @@
 ## Standalone review workspace
 
 Run `python workstation.py` (or double-click `Start-KneeNet.cmd`) and open
-**http://127.0.0.1:7861**. Create your local staff account on the first visit.
+**http://127.0.0.1:7861**. Sign in with your existing account. The application owner
+creates accounts locally with `python workstation.py --add-user USERNAME`; browser
+registration is disabled.
 The workspace adds a worklist, interactive three-plane MRI viewer, saved case history,
 reviewer notes, and PDF review reports around the existing model. It is a local research
 demonstration, not a clinically validated deployment.
