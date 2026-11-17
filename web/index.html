@@ -19,9 +19,9 @@
         <div class="brand">
           <span class="brand-icon">K</span><span>KneeNet</span>
         </div>
-        <h1 id="auth-title">Staff sign in</h1>
+        <h1 id="auth-title">Sign in</h1>
         <p id="auth-description" class="muted">
-          Use the account provided by the application owner.
+          Administrator and staff access.
         </p>
         <form id="auth-form">
           <label
@@ -72,6 +72,9 @@
           <button class="nav-item active" data-page="worklist">
             Examinations
           </button>
+          <button id="staff-nav" class="nav-item" data-page="staff" hidden>
+            Manage staff
+          </button>
         </nav>
         <div class="staff">
           <span id="staff-avatar" class="avatar">S</span
@@ -88,6 +91,35 @@
           <span class="environment">Research demo</span>
         </header>
         <main class="main-content">
+          <section id="staff-page" hidden>
+            <div class="page-heading">
+              <div>
+                <h1>Manage staff</h1>
+                <p class="muted">Add accounts and manage staff access.</p>
+              </div>
+              <button id="add-staff" class="button primary">Add staff</button>
+            </div>
+            <section class="panel">
+              <div class="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Name</th>
+                      <th>Username</th>
+                      <th>Role</th>
+                      <th>Access</th>
+                      <th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody id="staff-rows"></tbody>
+                </table>
+              </div>
+            </section>
+            <p class="helper">
+              Deactivating an account signs the staff member out. Their saved
+              examinations are retained.
+            </p>
+          </section>
           <section id="list-page">
             <div class="page-heading">
               <div>
@@ -123,7 +155,7 @@
                   <option value="all">All statuses</option>
                   <option value="ready">Ready for analysis</option>
                   <option value="processing">Processing</option>
-                  <option value="review">Awaiting review</option>
+                  <option value="review">Ready for report</option>
                   <option value="completed">Completed</option>
                   <option value="failed">Failed</option>
                 </select>
@@ -182,7 +214,7 @@
                 >
                   Images & findings</button
                 ><button data-tab="review" role="tab" aria-selected="false">
-                  Review & report
+                  Report
                 </button>
               </div>
               <button id="analyze" class="button primary">
@@ -257,7 +289,7 @@
                   <div id="findings" class="findings"></div>
                   <div id="result-alerts" role="status"></div>
                   <button id="go-review" class="button primary wide" disabled>
-                    Review and download report
+                    Prepare report
                   </button>
                   <details
                     id="technical-details"
@@ -285,14 +317,18 @@
             <section id="review-tab" hidden>
               <div class="review-grid">
                 <section class="panel review-form">
-                  <h2>Review findings</h2>
+                  <h2>Examination summary</h2>
                   <p class="muted">
-                    Reviewer decisions are saved separately. Original AI
-                    findings remain unchanged.
+                    View the findings, add notes if needed, and finalize the
+                    report.
                   </p>
                   <div id="review-decisions"></div>
+                  <p class="helper">
+                    Each finding has its own decision threshold. Model scores
+                    are not disease probabilities.
+                  </p>
                   <div class="notes-heading">
-                    <label for="review-notes">Reviewer notes</label
+                    <label for="review-notes">Clinical notes (optional)</label
                     ><span
                       id="save-indicator"
                       role="status"
@@ -305,20 +341,20 @@
                       id="review-notes"
                       maxlength="5000"
                       rows="7"
-                      placeholder="Document your observations, disagreements, or points requiring further review."
+                      placeholder="Add observations or recommendations relevant to this examination."
                     ></textarea>
                   </div>
                   <p class="helper">
-                    Complete all three decisions and add a note before marking
-                    the review complete.
+                    Save a draft to continue later, or finalize when the report
+                    is ready.
                   </p>
                   <div class="actions">
                     <button id="save-draft" class="button secondary">
                       Save draft</button
                     ><button id="complete-review" class="button primary">
-                      Complete demo review ✓</button
+                      Finalize report</button
                     ><button id="reopen-review" class="button secondary" hidden>
-                      Reopen review
+                      Edit report
                     </button>
                   </div>
                   <p id="review-status" role="status" class="small muted"></p>
@@ -331,21 +367,28 @@
                   </details>
                 </section>
                 <aside class="panel report-panel">
-                  <h2>Download reports</h2>
+                  <h2>Download report</h2>
                   <p class="muted">
-                    Export the current review, or the original detailed model
-                    report with highlighted images.
+                    The PDF includes examination details, findings, model
+                    scores, and saved clinical notes.
                   </p>
                   <a id="download-review" class="button primary wide" href="#"
-                    >↓ Review report · PDF</a
-                  ><a id="download-model" class="button secondary wide" href="#"
-                    >↓ Detailed model report · PDF</a
+                    >Download PDF</a
                   >
+                  <details class="optional-details">
+                    <summary>Detailed analysis</summary>
+                    <a
+                      id="download-model"
+                      class="button secondary wide"
+                      href="#"
+                      >Model appendix · PDF</a
+                    >
+                  </details>
                   <div class="research-note">
                     <b>For demonstration only</b>
                     <p>
-                      Completing this review records a workflow decision. It is
-                      not clinical approval or validation.
+                      Model scores are not confirmed diagnoses. This application
+                      is a research demonstration.
                     </p>
                   </div>
                 </aside>
@@ -371,6 +414,62 @@
       </div>
     </div>
 
+    <dialog id="staff-dialog">
+      <form id="staff-form">
+        <div class="dialog-heading">
+          <h2 id="staff-dialog-title">Add staff</h2>
+          <button
+            id="close-staff"
+            type="button"
+            class="icon-button"
+            aria-label="Close staff form"
+          >
+            ×
+          </button>
+        </div>
+        <label
+          >Full name<input id="edit-staff-name" maxlength="80" required
+        /></label>
+        <label
+          >Username<input
+            id="edit-staff-username"
+            minlength="3"
+            maxlength="40"
+            pattern="[a-z0-9_.-]{3,40}"
+            required
+            autocomplete="off"
+        /></label>
+        <label
+          >Role<select id="edit-staff-role">
+            <option value="staff">Staff</option>
+            <option value="admin">Administrator</option>
+          </select></label
+        >
+        <label id="staff-access-label"
+          >Access<select id="edit-staff-active">
+            <option value="true">Active</option>
+            <option value="false">Inactive</option>
+          </select></label
+        >
+        <label id="staff-password-label" for="edit-staff-password"
+          >Password</label
+        ><input
+          id="edit-staff-password"
+          type="password"
+          minlength="12"
+          maxlength="256"
+          autocomplete="new-password"
+        />
+        <p id="staff-password-help" class="helper">
+          Use at least 12 characters. Share credentials with the staff member
+          privately.
+        </p>
+        <p id="staff-form-error" class="form-error" role="alert"></p>
+        <button id="save-staff" type="submit" class="button primary wide">
+          Save account
+        </button>
+      </form>
+    </dialog>
     <dialog id="new-dialog">
       <form id="case-form">
         <div class="dialog-heading">

@@ -89,6 +89,14 @@ def initialize():
             id INTEGER PRIMARY KEY, case_id TEXT NOT NULL, actor TEXT NOT NULL,
             action TEXT NOT NULL, at TEXT NOT NULL, detail TEXT NOT NULL);
         """)
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(users)")}
+        if "role" not in columns:
+            conn.execute("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'staff'")
+            # One-time upgrade: the original local owner becomes administrator.
+            conn.execute("UPDATE users SET role='admin' WHERE username=(SELECT username FROM users ORDER BY created,rowid LIMIT 1)")
+        if "active" not in columns:
+            conn.execute("ALTER TABLE users ADD COLUMN active INTEGER NOT NULL DEFAULT 1")
+        conn.execute("CREATE TABLE IF NOT EXISTS staff_audit (id INTEGER PRIMARY KEY, actor TEXT NOT NULL, target TEXT NOT NULL, action TEXT NOT NULL, at TEXT NOT NULL)")
         # A process restart cannot leave a case claiming it is still running.
         conn.execute("UPDATE cases SET status='failed', stage='Analysis interrupted', "
                      "error='The application restarted during analysis. You can retry.', updated=? "
@@ -105,7 +113,7 @@ def password_hash(password, salt):
     return hashlib.pbkdf2_hmac("sha256", password.encode(), bytes.fromhex(salt), 600_000).hex()
 
 
-def add_user(conn, username, name, password):
+def add_user(conn, username, name, password, role=None):
     username = username.strip().lower()
     if not re.fullmatch(r"[a-z0-9_.-]{3,40}", username):
         raise HTTPException(400, "Username must contain 3–40 letters, numbers, dots, dashes or underscores.")
@@ -113,10 +121,14 @@ def add_user(conn, username, name, password):
         raise HTTPException(400, "Use a password between 12 and 256 characters.")
     if not name.strip() or len(name.strip()) > 80:
         raise HTTPException(400, "Enter a display name of up to 80 characters.")
+    if role is None:
+        role = "admin" if conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0 else "staff"
+    if role not in ("admin", "staff"):
+        raise HTTPException(400, "Choose administrator or staff.")
     salt = secrets.token_hex(16)
     try:
-        conn.execute("INSERT INTO users VALUES(?,?,?,?,?)",
-                     (username, name.strip(), salt, password_hash(password, salt), now()))
+        conn.execute("INSERT INTO users(username,name,salt,password_hash,created,role) VALUES(?,?,?,?,?,?)",
+                     (username, name.strip(), salt, password_hash(password, salt), now(), role))
     except sqlite3.IntegrityError:
         raise HTTPException(409, "That username already exists.") from None
     return username
@@ -163,8 +175,8 @@ def current_user(request: Request):
     token = request.cookies.get("knee_session", "")
     digest = hashlib.sha256(token.encode()).hexdigest()
     with db() as conn:
-        row = conn.execute("SELECT s.*,u.name FROM sessions s JOIN users u USING(username) "
-                           "WHERE token_hash=? AND expires>?", (digest, time.time())).fetchone()
+        row = conn.execute("SELECT s.*,u.name,u.role FROM sessions s JOIN users u USING(username) "
+                           "WHERE token_hash=? AND expires>? AND u.active=1", (digest, time.time())).fetchone()
     if not row:
         raise HTTPException(401, "Please sign in to continue.")
     user = dict(row)
@@ -203,7 +215,7 @@ def session(request: Request):
     try:
         user = current_user(request)
         return {"authenticated": True, "username": user["username"], "name": user["name"],
-                "csrf": user["csrf"], "needs_setup": False}
+                "csrf": user["csrf"], "role": user["role"], "needs_setup": False}
     except HTTPException:
         return {"authenticated": False, "needs_setup": needs_setup}
 
@@ -229,7 +241,7 @@ def login(body: Credentials, request: Request):
         row = conn.execute("SELECT * FROM users WHERE username=?", (username,)).fetchone()
         valid = hmac.compare_digest(password_hash(body.password, row["salt"] if row else "00" * 16),
                                     row["password_hash"] if row else "00" * 32)
-        if not row or not valid:
+        if not row or not valid or not row["active"]:
             raise HTTPException(401, "Username or password is incorrect.")
         token, csrf = secrets.token_urlsafe(32), secrets.token_urlsafe(24)
         conn.execute("INSERT INTO sessions VALUES(?,?,?,?)",
@@ -249,6 +261,65 @@ def logout(user=Depends(current_user)):
     response = JSONResponse({"ok": True})
     response.delete_cookie("knee_session")
     return response
+
+
+def admin_user(user=Depends(current_user)):
+    if user["role"] != "admin":
+        raise HTTPException(403, "Administrator access is required.")
+    return user
+
+
+class StaffCreate(Credentials):
+    role: str = "staff"
+
+
+class StaffUpdate(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    role: str = "staff"
+    active: bool = True
+    password: str = Field(default="", max_length=256)
+
+
+@app.get("/api/admin/staff")
+def staff_list(user=Depends(admin_user)):
+    with db() as conn:
+        return [dict(r) for r in conn.execute("SELECT username,name,role,active,created FROM users ORDER BY name,username")]
+
+
+@app.post("/api/admin/staff")
+def staff_create(body: StaffCreate, user=Depends(admin_user)):
+    with db() as conn:
+        username = add_user(conn, body.username, body.name, body.password, body.role)
+        conn.execute("INSERT INTO staff_audit(actor,target,action,at) VALUES(?,?,?,?)", (user["username"], username, "Account created", now()))
+    return {"ok": True}
+
+
+@app.patch("/api/admin/staff/{username}")
+def staff_update(username: str, body: StaffUpdate, user=Depends(admin_user)):
+    if body.role not in ("admin", "staff") or not body.name.strip():
+        raise HTTPException(400, "Enter a name and valid role.")
+    if body.password and not 12 <= len(body.password) <= 256:
+        raise HTTPException(400, "Use a password between 12 and 256 characters.")
+    if username == user["username"] and (not body.active or body.role != "admin"):
+        raise HTTPException(400, "You cannot deactivate or remove your own administrator access.")
+    with db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT * FROM users WHERE username=?", (username,)).fetchone()
+        if not row:
+            raise HTTPException(404, "Staff account not found.")
+        if row["role"] == "admin" and row["active"] and (body.role != "admin" or not body.active):
+            count = conn.execute("SELECT COUNT(*) FROM users WHERE role='admin' AND active=1").fetchone()[0]
+            if count <= 1:
+                raise HTTPException(400, "Keep at least one active administrator.")
+        conn.execute("UPDATE users SET name=?,role=?,active=? WHERE username=?", (body.name.strip(),body.role,int(body.active),username))
+        if body.password:
+            salt = secrets.token_hex(16)
+            conn.execute("UPDATE users SET salt=?,password_hash=? WHERE username=?", (salt,password_hash(body.password,salt),username))
+        if body.password or not body.active or row["role"] != body.role:
+            conn.execute("DELETE FROM sessions WHERE username=?", (username,))
+        action = "Account updated" + ("; password reset" if body.password else "")
+        conn.execute("INSERT INTO staff_audit(actor,target,action,at) VALUES(?,?,?,?)", (user["username"],username,action,now()))
+    return {"ok": True}
 
 
 @app.get("/api/cases")
@@ -430,23 +501,19 @@ def slice_image(case_id: str, plane: str, index: int, task: str = "", opacity: f
 
 class Review(BaseModel):
     notes: str = Field(default="", max_length=5000)
-    decisions: dict[str, str]
+    decisions: dict[str, str] = Field(default_factory=dict)
     complete: bool = False
 
 
 @app.post("/api/cases/{case_id}/review")
 def review(case_id: str, body: Review, user=Depends(current_user)):
     owned_case(case_id, user)
-    allowed = {"Not reviewed", "Agree with model", "Disagree with model", "Needs further review"}
-    if set(body.decisions) != set(TASKS) or any(v not in allowed for v in body.decisions.values()):
-        raise HTTPException(400, "Choose a review decision for each finding.")
-    if body.complete and ("Not reviewed" in body.decisions.values() or not body.notes.strip()):
-        raise HTTPException(400, "Review all three findings and enter a note before completing the review.")
+    # Results are model outputs; notes document the review without rating the model.
     with db() as conn:
-        changed = conn.execute("UPDATE cases SET notes=?,decisions=?,status=?,reviewer=?,reviewed_at=?,updated=?,stage=? "
-                               "WHERE id=? AND status='review'", (body.notes.strip(), json.dumps(body.decisions),
+        changed = conn.execute("UPDATE cases SET notes=?,status=?,reviewer=?,reviewed_at=?,updated=?,stage=? "
+                               "WHERE id=? AND status='review'", (body.notes.strip(),
                                "completed" if body.complete else "review", user["name"] if body.complete else None,
-                               now() if body.complete else None, now(), "Review completed" if body.complete else "Awaiting review", case_id)).rowcount
+                               now() if body.complete else None, now(), "Report finalized" if body.complete else "Awaiting review", case_id)).rowcount
         if not changed:
             raise HTTPException(409, "Review is unavailable or already completed. Reopen a completed review before editing.")
         audit(conn, case_id, user["username"], "Review completed (demonstration)" if body.complete else "Draft review saved",
@@ -476,53 +543,11 @@ def report(case_id: str, kind: str = "review", user=Depends(current_user)):
     if kind == "model":
         return FileResponse(case_folder(case_id) / "model_report.pdf", media_type="application/pdf",
                             filename=f"KneeNet-{case_id[:8]}-model.pdf")
-    # A fresh snapshot prevents notes and approval status becoming stale in the export.
-    from reportlab.lib import colors
-    from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
-    from reportlab.lib.units import mm
-    from reportlab.pdfbase import pdfmetrics
-    from reportlab.pdfbase.ttfonts import TTFont
-    import reportlab
-    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
-    from xml.sax.saxutils import escape
-    styles = getSampleStyleSheet()
-    font_dir = Path(reportlab.__file__).parent / "fonts"
-    if "KneeSans" not in pdfmetrics.getRegisteredFontNames():
-        pdfmetrics.registerFont(TTFont("KneeSans", str(font_dir / "Vera.ttf")))
-    for style in styles.byName.values():
-        style.fontName = "KneeSans"
-    styles.add(ParagraphStyle(name="KneeTitle", parent=styles["Title"], textColor=colors.HexColor("#123c42")))
-    buf = io.BytesIO()
-    doc = SimpleDocTemplate(buf, rightMargin=20*mm, leftMargin=20*mm, topMargin=18*mm, bottomMargin=18*mm)
-    def p(value, style="BodyText"):
-        return Paragraph(escape(str(value)).replace("\n", "<br/>"), styles[style])
-    result, decisions = json.loads(case["result"]), json.loads(case["decisions"])
-    story = [p("KneeNet | Examination review", "KneeTitle"),
-             p("REVIEWED FOR DEMONSTRATION" if case["status"] == "completed" else "DRAFT - AWAITING REVIEW", "Heading2"),
-             p("Research prototype. Not for clinical diagnosis."), Spacer(1, 5*mm)]
-    for key, value in (("Case ID", case["patient_id"]), ("Display name", case["patient_name"]),
-                       ("Knee side", case["side"]), ("Source", case["source"]),
-                       ("Examination created (UTC)", case["created"]), ("AI analysis (UTC)", result["generated"]),
-                       ("Exported (UTC)", now())):
-        story.append(p(f"{key}: {value}"))
-    story += [Spacer(1, 5*mm), p("Unchanged model findings", "Heading2")]
-    rows = [[p(t) for t in ("Finding", "Score / threshold", "Model decision", "Reviewer decision")]]
-    decision_labels = {"found": "Above threshold", "uncertain": "Near threshold", "none": "Not detected"}
-    for i, task in enumerate(TASKS):
-        rows.append([p(NAMES[i]), p(f"{result['scores'][i]:.3f} / {result['thresholds'][i]:.3f}"),
-                     p(decision_labels.get(result["decisions"][i], result["decisions"][i])), p(decisions.get(task, "Not reviewed"))])
-    table = Table(rows, colWidths=[39*mm, 35*mm, 37*mm, 59*mm], repeatRows=1)
-    table.setStyle(TableStyle([("BACKGROUND", (0,0),(-1,0), colors.HexColor("#e6f3f0")),
-                              ("VALIGN",(0,0),(-1,-1),"TOP"), ("BOTTOMPADDING",(0,0),(-1,-1),9),
-                              ("TOPPADDING",(0,0),(-1,-1),9), ("LINEBELOW",(0,0),(-1,-1),0.4,colors.lightgrey)]))
-    story += [table, Spacer(1, 5*mm), p("Reviewer notes", "Heading2"), p(case["notes"] or "No notes recorded."),
-              Spacer(1, 4*mm), p(f"Reviewer: {case['reviewer'] or 'Not yet completed'}"),
-              p(f"Reviewed (UTC): {case['reviewed_at'] or 'Pending'}"), Spacer(1, 5*mm),
-              p("Model scores are not calibrated probabilities or injury severity. Highlights show model contribution, not confirmed injury location. "
-                "Display controls do not change inference. The application uses the existing three-plane ensemble with 16 sampled slices per view."),
-              p("The separately downloadable model report contains detailed plane scores and image highlights.")]
-    doc.build(story)
-    return Response(buf.getvalue(), media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="KneeNet-{case_id[:8]}-review.pdf"'})
+    if kind != "review":
+        raise HTTPException(400, "Unknown report type.")
+    from workstation_report import build_report
+    content = build_report(case)
+    return Response(content, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="KneeNet-{case_id[:8]}-report.pdf"'})
 
 
 app.mount("/static", StaticFiles(directory=ROOT / "web"), name="static")

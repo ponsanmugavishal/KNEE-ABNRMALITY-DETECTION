@@ -5,7 +5,7 @@
 Run `python workstation.py` (or double-click `Start-KneeNet.cmd`) and open
 **http://127.0.0.1:7861**. Sign in with your existing account. The application owner
 creates accounts locally with `python workstation.py --add-user USERNAME`; browser
-registration is disabled.
+registration is disabled. The original owner account becomes an administrator; use **Manage staff** to create, edit, or deactivate staff accounts. The **Report** tab shows findings and model scores with optional notes, and exports a draft or finalized PDF.
 The workspace adds a worklist, interactive three-plane MRI viewer, saved case history,
 reviewer notes, and PDF review reports around the existing model. It is a local research
 demonstration, not a clinically validated deployment.

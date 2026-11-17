@@ -4,3 +4,6 @@ uvicorn==0.52.3
 python-multipart==0.0.32
 # Used by the access/workflow regression tests.
 httpx==0.28.1
+
+# PDF text/layout regression checks.
+pypdf==7.1.0

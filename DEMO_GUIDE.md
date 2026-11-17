@@ -9,13 +9,13 @@ python workstation.py
 ```
 
 Open **http://127.0.0.1:7861**. Leave the terminal running during the demonstration.
-Sign in with your existing staff account. Browser registration is disabled, including on a fresh installation. The application owner creates the first and any additional accounts locally:
+Sign in with your existing account. The original owner account becomes **Administrator** automatically, with the same password. Open **Manage staff** to add accounts, edit names and roles, reset passwords, or deactivate access. Public registration remains disabled. On a fresh installation, create the first administrator locally:
 
 ```powershell
 python workstation.py --add-user reviewer
 ```
 
-Enter a display name and a password of at least 12 characters when prompted. There is no preset password. This requires access to the computer and terminal; it is not an in-app administrator role. Existing accounts remain valid.
+Enter a display name and a password of at least 12 characters when prompted. There is no preset password. The first account is an administrator; additional CLI accounts are staff. Existing accounts remain valid.
 
 The existing Gradio demonstration remains available separately with `python app.py` on port 7860. Its source, model, weights, preprocessing, and thresholds have not been changed.
 
@@ -26,11 +26,11 @@ The existing Gradio demonstration remains available separately with `python app.
 3. Choose **Example 0046**. Create the examination. All three views appear before analysis.
 4. Scroll through the axial, coronal, and sagittal slices. Explain that only 16 evenly sampled slices per view enter the model. The technical details explain sampling; all source slices remain available for viewing.
 5. Select **Run AI analysis**. The first run loads the existing model and performs its original self-checks, so allow extra startup time. The page shows actual processing stages.
-6. Read the three finding labels next to the images: flagged by model, near decision threshold, or not detected by model. Open **Show technical details** only if you need the unchanged scores and thresholds. Scores are not percentage accuracy, injury severity, or calibrated probabilities.
+6. Read the three finding labels next to the images: detected by model, borderline result, or not detected by model. Model scores appear as percentages. Open **Show technical details** for the unchanged thresholds and scores by view. Scores are not percentage accuracy, injury severity, or calibrated probabilities.
 7. Select **ACL tear** under **Image highlights**, then use **Show highlighted slice** for each view. Use **Off — original images** for comparison. Opacity, brightness and contrast are inside the collapsed **Image adjustments** section and affect display only. Use the enlarge button for a larger image.
-8. Open **Review & report**. Record a decision for each finding and enter a demonstration note. Save a draft, then select **Complete demo review**.
-9. Download **Review report** and **Detailed model report**. The first contains case details and reviewer notes; the second preserves the original model's detailed PDF including image highlights.
-10. Return to **Examinations**, select the **Completed** status filter, and reopen the examination. Show the saved notes and the expandable **Activity history** in the review section. If a correction is needed, select **Reopen review**; earlier notes remain in the history.
+8. Open **Report**. Read the findings and add optional clinical notes. Select **Save draft** to continue later, or **Finalize report** when ready. There are no agree/disagree questions.
+9. Select **Download PDF**. The report contains examination details, findings, model scores, notes, preparer, timestamps, and a draft/finalized label. The optional **Detailed analysis** section contains the original model appendix with image highlights.
+10. Return to **Examinations**, select the **Completed** status filter, and reopen the examination. Show the saved notes and the expandable **Activity history** in the review section. If a correction is needed, select **Edit report**; earlier notes remain in the history.
 
 The other supplied examples are 0012 (dataset labels: none of the three findings) and 0019 (abnormality and meniscus). Dataset labels are displayed separately from model predictions; imperfect predictions should not be presented as ground truth.
 
@@ -46,10 +46,10 @@ The implemented architecture is a **three-plane ResNet-50 ensemble with max-pool
 
 - Data lives in `local_data/`: SQLite accounts/sessions/history, imported scan copies, heatmaps, and model PDFs. It is excluded from GitHub.
 - Passwords use salted PBKDF2 hashes. Sessions expire after eight hours. The server binds only to `127.0.0.1`.
-- Every staff account has its own case list. This version has one staff role; it does not implement a hospital-wide shared worklist or role-based approval hierarchy.
+- Every staff account has its own case list. Administrators manage accounts; staff cannot access account administration. Cases remain private to their owner, including from other administrators. This is not a shared hospital worklist.
 - Add another account from the local terminal: `python workstation.py --add-user another_username`. The command prompts for a display name and password.
 - No email verification/recovery, DICOM/PACS integration, patient portal, or cloud services are included.
-- There is no automated password recovery in this demonstration version. Keep the chosen account credentials available privately.
+- Administrators can reset staff passwords from **Manage staff**. Password resets, role changes, and deactivation invalidate the affected sessions. You cannot deactivate or demote your own administrator account. There is no email-based recovery.
 - Use fictional identifying details. Local data is not encrypted at rest, and this is not a clinically validated or hospital-approved deployment.
 
 ## Before the review
@@ -78,4 +78,4 @@ During development, real inference on examples 0012, 0046, and 0019 was compared
 
 ## Simplified interface
 
-The login page has a show/hide password control. The examination list uses status filters instead of separate dashboards. Findings are shown before numeric scores; technical details, reference labels, image adjustments, and activity history are collapsed by default. Reviewer edits show **Unsaved changes** until saved; review-report download is blocked while edits are unsaved.
+The login page has a show/hide password control. The examination list uses status filters instead of separate dashboards. Findings and model scores are shown together; technical details, reference labels, image adjustments, and activity history are collapsed by default. Reviewer edits show **Unsaved changes** until saved; review-report download is blocked while edits are unsaved.

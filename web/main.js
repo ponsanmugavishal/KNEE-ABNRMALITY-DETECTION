@@ -6,7 +6,7 @@ const tasks = ["abnormal", "acl", "meniscus"],
 const statusNames = {
   ready: "Ready for analysis",
   processing: "Processing",
-  review: "Awaiting review",
+  review: "Ready for report",
   completed: "Completed",
   failed: "Analysis failed",
 };
@@ -108,6 +108,7 @@ async function boot() {
     $("auth-screen").hidden = true;
     $("workspace").hidden = false;
     $("staff-name").textContent = session.name;
+    $("staff-nav").hidden = session.role !== "admin";
     $("staff-avatar").textContent = session.name
       .split(/\s+/)
       .map((x) => x[0])
@@ -175,6 +176,90 @@ document.querySelector(".sidebar .brand").addEventListener("click", (e) => {
   e.preventDefault();
   if (canLeave()) showPage("worklist").catch((e) => toast(e.message, true));
 });
+let staffAccounts = [],
+  editingStaff = null;
+async function loadStaff() {
+  staffAccounts = await api("/api/admin/staff");
+  $("staff-rows").innerHTML = staffAccounts
+    .map(
+      (u) =>
+        `<tr><td>${esc(u.name)}${u.username === session.username ? " (you)" : ""}</td><td>${esc(u.username)}</td><td>${u.role === "admin" ? "Administrator" : "Staff"}</td><td>${u.active ? "Active" : "Inactive"}</td><td><button class="button secondary" data-edit-staff="${esc(u.username)}">Edit</button></td></tr>`,
+    )
+    .join("");
+  document
+    .querySelectorAll("[data-edit-staff]")
+    .forEach((b) =>
+      b.addEventListener("click", () =>
+        openStaff(
+          staffAccounts.find((u) => u.username === b.dataset.editStaff),
+        ),
+      ),
+    );
+}
+function openStaff(account = null) {
+  editingStaff = account;
+  $("staff-form").reset();
+  $("staff-form-error").textContent = "";
+  $("staff-dialog-title").textContent = account ? "Edit staff" : "Add staff";
+  $("edit-staff-name").value = account?.name || "";
+  $("edit-staff-username").value = account?.username || "";
+  $("edit-staff-username").disabled = !!account;
+  $("edit-staff-role").value = account?.role || "staff";
+  $("edit-staff-active").value = account?.active === 0 ? "false" : "true";
+  $("staff-access-label").hidden = !account;
+  $("edit-staff-role").disabled = account?.username === session.username;
+  $("edit-staff-active").disabled = account?.username === session.username;
+  $("edit-staff-password").required = !account;
+  $("staff-password-label").textContent = account
+    ? "New password (optional)"
+    : "Password";
+  $("staff-password-help").textContent = account
+    ? "Leave blank to keep the password. A reset signs this account out of all sessions."
+    : "Use at least 12 characters. Share credentials with the staff member privately.";
+  $("staff-dialog").showModal();
+}
+$("add-staff").addEventListener("click", () => openStaff());
+$("close-staff").addEventListener("click", () => $("staff-dialog").close());
+$("staff-dialog").addEventListener("close", () => {
+  $("edit-staff-password").value = "";
+});
+$("staff-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  $("save-staff").disabled = true;
+  $("staff-form-error").textContent = "";
+  const body = {
+    name: $("edit-staff-name").value,
+    role: $("edit-staff-role").value,
+    password: $("edit-staff-password").value,
+  };
+  try {
+    const ownReset =
+      editingStaff?.username === session.username && !!body.password;
+    if (editingStaff) {
+      body.active = $("edit-staff-active").value === "true";
+      await api(
+        `/api/admin/staff/${encodeURIComponent(editingStaff.username)}`,
+        { method: "PATCH", body },
+      );
+    } else {
+      body.username = $("edit-staff-username").value;
+      await api("/api/admin/staff", { method: "POST", body });
+    }
+    $("staff-dialog").close();
+    if (ownReset) {
+      session = null;
+      showAuth(false);
+      toast("Password updated. Sign in again.");
+      return;
+    }
+    await loadStaff();
+    toast("Staff account saved.");
+  } catch (error) {
+    $("staff-form-error").textContent = error.message;
+  } finally {
+    $("save-staff").disabled = false;
+  }
+});
 async function showPage(next) {
   page = next;
   caseEpoch++;
@@ -182,12 +267,16 @@ async function showPage(next) {
   reviewDirty = false;
   clearTimeout(pollTimer);
   $("case-page").hidden = true;
-  $("list-page").hidden = false;
+  $("list-page").hidden = next === "staff";
+  $("staff-page").hidden = next !== "staff";
   $("page-label").textContent = "Examinations";
   document
     .querySelectorAll("[data-page]")
     .forEach((b) => b.classList.toggle("active", b.dataset.page === next));
-  await refreshCases();
+  if (next === "staff") {
+    $("page-label").textContent = "Manage staff";
+    await loadStaff();
+  } else await refreshCases();
 }
 async function refreshCases() {
   const rows = await api("/api/cases");
@@ -494,8 +583,8 @@ $("reset-view").addEventListener("click", () => {
 $("close-image").addEventListener("click", () => $("image-dialog").close());
 const resultLabel = (decision) =>
   ({
-    found: "Flagged by model",
-    uncertain: "Near decision threshold",
+    found: "Detected by model",
+    uncertain: "Borderline result",
     none: "Not detected by model",
   })[decision] || "Not analyzed";
 function renderFindings() {
@@ -507,7 +596,7 @@ function renderFindings() {
   $("findings").innerHTML = tasks
     .map((task, i) => {
       const decision = r?.decisions[i];
-      return `<article class="finding-card ${esc(decision || "pending")}"><h3>${names[i]}</h3><p class="finding-result">${resultLabel(decision)}</p></article>`;
+      return `<article class="finding-card ${esc(decision || "pending")}"><h3>${names[i]}</h3><p class="finding-result">${resultLabel(decision)}</p>${r ? `<p class="model-score">Model score <strong>${(r.scores[i] * 100).toFixed(1)}%</strong></p>` : ""}</article>`;
     })
     .join("");
   if (!r) {
@@ -524,6 +613,8 @@ function renderFindings() {
     : uncertain
       ? "No findings flagged; a result needs closer review."
       : "None of the three findings were flagged.";
+  $("result-summary").textContent +=
+    " Percentages are model scores, not disease probabilities.";
   const disagreement = tasks
     .map((task, i) => {
       const scores = planes.map((p) => r.planes[p][i]);
@@ -532,7 +623,7 @@ function renderFindings() {
     .filter(Boolean);
   if (disagreement.length)
     $("result-alerts").innerHTML =
-      `<p class="disagreement">Views disagree for ${esc(disagreement.join(", "))}. Review the images and technical details.</p>`;
+      `<p class="disagreement">Scores vary between views for ${esc(disagreement.join(", "))}. Review the images and technical details.</p>`;
   $("plane-comparison").innerHTML = `
     <p class="helper">Scores are model outputs, not calibrated probabilities or injury severity.</p>
     <div class="table-scroll"><table class="comparison-table"><thead><tr><th>Finding</th><th>Score</th><th>Threshold</th></tr></thead><tbody>
@@ -567,16 +658,10 @@ function renderReview() {
   const c = activeCase,
     r = c.result,
     locked = c.status === "completed";
-  const options = [
-    "Not reviewed",
-    "Agree with model",
-    "Disagree with model",
-    "Needs further review",
-  ];
   $("review-decisions").innerHTML = tasks
     .map(
       (t, i) =>
-        `<div class="review-choice"><div><b>${names[i]}</b><small>${r ? resultLabel(r.decisions[i]) : "Awaiting analysis"}</small></div><select id="decision-${t}" aria-label="Review ${names[i]}" ${!r || locked ? "disabled" : ""}>${options.map((o) => `<option ${c.decisions[t] === o ? "selected" : ""}>${o}</option>`).join("")}</select></div>`,
+        `<div class="review-choice"><div><b>${names[i]}</b><small>${r ? resultLabel(r.decisions[i]) : "Awaiting analysis"}</small></div><strong>${r ? (r.scores[i] * 100).toFixed(1) + "%" : "—"}<small class="score-caption">Model score</small></strong></div>`,
     )
     .join("");
   $("review-notes").value = c.notes;
@@ -587,13 +672,10 @@ function renderReview() {
   });
   $("reopen-review").hidden = !locked;
   $("review-status").textContent = locked
-    ? `Reviewed for demonstration by ${c.reviewer} · ${date(c.reviewed_at)}`
+    ? `Finalized by ${c.reviewer} · ${date(c.reviewed_at)}`
     : !r
       ? "Run analysis before recording a review."
-      : "Save your notes before downloading the review report.";
-  tasks.forEach((t) =>
-    $(`decision-${t}`).addEventListener("change", () => setReviewDirty(true)),
-  );
+      : "Save any notes before downloading. Draft reports are marked as drafts.";
   ["review", "model"].forEach((kind) => {
     const a = $(`download-${kind}`);
     a.href = r ? `/api/cases/${c.id}/report?kind=${kind}` : "#";
@@ -630,14 +712,11 @@ async function saveReview(complete) {
   const id = activeCase.id,
     body = {
       notes: $("review-notes").value,
-      decisions: Object.fromEntries(
-        tasks.map((t) => [t, $(`decision-${t}`).value]),
-      ),
       complete,
     };
   const buttons = [$("save-draft"), $("complete-review")];
   buttons.forEach((b) => (b.disabled = true));
-  const fields = [$("review-notes"), ...tasks.map((t) => $(`decision-${t}`))];
+  const fields = [$("review-notes")];
   fields.forEach((field) => (field.disabled = true));
   $("save-indicator").textContent = "Saving…";
   try {
@@ -648,18 +727,14 @@ async function saveReview(complete) {
     reviewDirty = false;
     renderCase();
     toast(
-      complete
-        ? "Demonstration review completed. Report is ready."
-        : "Draft saved locally.",
+      complete ? "Report finalized. PDF is ready." : "Draft saved locally.",
     );
   } catch (e) {
     toast(e.message, true);
   } finally {
     if (activeCase?.id === id && activeCase.status !== "completed") {
       buttons.forEach((b) => (b.disabled = false));
-      [$("review-notes"), ...tasks.map((t) => $(`decision-${t}`))].forEach(
-        (field) => (field.disabled = false),
-      );
+      [$("review-notes")].forEach((field) => (field.disabled = false));
       setReviewDirty(reviewDirty);
     }
   }
@@ -674,7 +749,9 @@ $("reopen-review").addEventListener("click", async () => {
     if (activeCase?.id !== id) return;
     activeCase = c;
     renderCase();
-    toast("Review reopened. Previous notes remain in activity history.");
+    toast(
+      "Report reopened for editing. Previous notes remain in activity history.",
+    );
   } catch (e) {
     toast(e.message, true);
   }
@@ -685,12 +762,14 @@ function renderActivity() {
       let detail = a.detail;
       try {
         const d = JSON.parse(detail);
-        detail =
-          tasks
-            .map((t, i) => `${names[i]}: ${d.decisions?.[t] || "Not reviewed"}`)
-            .join("\n") +
-          "\n\nNotes: " +
-          (d.notes || "None");
+        detail = "Notes: " + (d.notes || "No additional notes recorded.");
+        if (d.decisions && Object.keys(d.decisions).length) {
+          detail +=
+            "\n\nEarlier review record:\n" +
+            tasks
+              .map((t, i) => `${names[i]}: ${d.decisions[t] || "Not reviewed"}`)
+              .join("\n");
+        }
       } catch {}
       return `<article class="activity-item"><b>${esc(a.action)}</b><small>${esc(a.actor)} · ${esc(date(a.at))}</small>${detail ? `<details><summary>View saved details</summary><pre>${esc(detail)}</pre></details>` : ""}</article>`;
     })
