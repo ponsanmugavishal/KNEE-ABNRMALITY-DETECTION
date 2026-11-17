@@ -1,5 +1,22 @@
 # MRNet knee MRI: 3-plane ResNet-50 ensemble
 
+## Standalone review workspace
+
+Run `python workstation.py` (or double-click `Start-KneeNet.cmd`) and open
+**http://127.0.0.1:7861**. Create your local staff account on the first visit.
+The workspace adds a worklist, interactive three-plane MRI viewer, saved case history,
+reviewer notes, and PDF review reports around the existing model. It is a local research
+demonstration, not a clinically validated deployment.
+
+See [DEMO_GUIDE.md](DEMO_GUIDE.md) for the final-review walkthrough, setup, backup,
+and troubleshooting. Additional interface dependencies are listed in
+`requirements-workstation.txt`; the existing PyTorch/CUDA environment is preserved.
+
+The original `app.py` Gradio demonstration and all model/training code remain unchanged.
+Private application state is stored in `local_data/` and is not committed to Git.
+
+## Original pipeline
+
 This project trains one ImageNet-pretrained ResNet-50 per MRI plane (axial, coronal, sagittal) to detect three findings on knee MRI exams from the Stanford MRNet dataset: any abnormality, ACL tear, and meniscus tear. Each model reads 16 slices of an exam, max-pools slice features, and outputs three probabilities; the three plane models are combined by a plain average of their probabilities. The result is evaluated on a held-out test split carved from the original training set, and served through a local Gradio demo.
 
 > **Research prototype — not a medical device. Not for clinical diagnosis.**

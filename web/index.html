@@ -1,0 +1,545 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>KneeNet · MRI review workspace</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%230f7069'/%3E%3Ctext x='32' y='44' text-anchor='middle' font-size='42' font-family='Arial' fill='white'%3EK%3C/text%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="/static/style.css" />
+    <script src="/static/main.js" defer></script>
+  </head>
+  <body>
+    <div id="toast" class="toast" role="status" hidden></div>
+    <main id="auth-screen" class="auth-screen" hidden>
+      <section class="auth-story">
+        <div class="brand">
+          <span class="brand-icon">K</span
+          ><span
+            >KneeNet<span class="brand-sub">MRI REVIEW WORKSPACE</span></span
+          >
+        </div>
+        <div class="auth-copy">
+          <span class="eyebrow light"
+            >A clearer view. A considered review.</span
+          >
+          <h1>Every view.<br />One workspace.</h1>
+          <p>
+            A focused environment for knee MRI analysis, image exploration, and
+            documented review.
+          </p>
+          <div class="scan-art" aria-hidden="true">
+            <div class="scan-ring r1"></div>
+            <div class="scan-ring r2"></div>
+            <div class="scan-ring r3"></div>
+            <div class="scan-line"></div>
+            <span>AXIAL / CORONAL / SAGITTAL</span>
+          </div>
+        </div>
+        <p class="auth-foot">
+          LOCAL APPLICATION <span>•</span> EXISTING MRNET ENSEMBLE
+        </p>
+      </section>
+      <section class="auth-panel">
+        <div class="auth-form-wrap">
+          <span class="eyebrow">STAFF ACCESS</span>
+          <h2 id="auth-title">Welcome back.</h2>
+          <p id="auth-description" class="muted">
+            Sign in to your local review workspace.
+          </p>
+          <form id="auth-form">
+            <label id="name-label" hidden
+              >Display name<input
+                id="auth-name"
+                autocomplete="name"
+                maxlength="80"
+                placeholder="Your name"
+            /></label>
+            <label
+              >Username<input
+                id="auth-username"
+                autocomplete="username"
+                minlength="3"
+                maxlength="40"
+                required
+                placeholder="Your staff username"
+            /></label>
+            <label
+              >Password<input
+                id="auth-password"
+                type="password"
+                autocomplete="current-password"
+                maxlength="256"
+                required
+                placeholder="Enter your password"
+            /></label>
+            <p id="password-help" class="helper" hidden>
+              Use at least 12 characters. This account stays on this laptop.
+            </p>
+            <p id="auth-error" class="form-error" role="alert"></p>
+            <button id="auth-submit" class="button primary wide" type="submit">
+              Sign in <span>→</span>
+            </button>
+          </form>
+          <div class="auth-note">
+            <span class="small-dot"></span> Standalone & local. No cloud account
+            required.
+          </div>
+          <div class="research-note">
+            <b>Research demonstration</b>
+            <p>
+              Use fictional case details. This prototype supports model review
+              and is not for clinical diagnosis.
+            </p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <div id="workspace" class="workspace" hidden>
+      <aside class="sidebar">
+        <a class="brand" href="#worklist"
+          ><span class="brand-icon">K</span
+          ><span
+            >KneeNet<span class="brand-sub">REVIEW WORKSPACE</span></span
+          ></a
+        >
+        <div class="sidebar-label">WORKSPACE</div>
+        <nav aria-label="Main navigation">
+          <button class="nav-item active" data-page="worklist">
+            <span>▦</span> Examination worklist
+          </button>
+          <button class="nav-item" data-page="reports">
+            <span>▤</span> Completed reviews
+          </button>
+          <button class="nav-item" data-page="about">
+            <span>ⓘ</span> About the model
+          </button>
+        </nav>
+        <div class="sidebar-bottom">
+          <div class="local-status">
+            <span class="small-dot"></span> Local workspace
+          </div>
+          <p>Research prototype<br />Not for clinical diagnosis</p>
+          <div class="staff">
+            <span id="staff-avatar" class="avatar">S</span>
+            <div>
+              <b id="staff-name">Staff</b><small>Review workspace</small>
+            </div>
+          </div>
+          <button id="logout" class="logout">Sign out ↗</button>
+        </div>
+      </aside>
+      <div class="main-column">
+        <header class="topbar">
+          <div>
+            <span class="breadcrumb">Workspace</span><span class="slash">/</span
+            ><b id="page-label">Examinations</b>
+          </div>
+          <span class="environment">DEMONSTRATION</span>
+        </header>
+        <main class="main-content">
+          <section id="list-page">
+            <div class="page-heading">
+              <div>
+                <span class="eyebrow">YOUR REVIEW WORKSPACE</span>
+                <h1 id="list-title">Examination worklist</h1>
+                <p id="list-description" class="muted">
+                  From the first view to the final review. Keep every
+                  examination in focus.
+                </p>
+              </div>
+              <button class="button primary" id="new-case">
+                ＋ New examination
+              </button>
+            </div>
+            <div class="stats-grid" id="stats"></div>
+            <section class="panel worklist-panel">
+              <div class="panel-heading">
+                <div>
+                  <h2 id="table-title">All examinations</h2>
+                  <p class="muted small">
+                    Your saved cases, analysis progress, and review history.
+                  </p>
+                </div>
+                <button class="button subtle" id="refresh">↻ Refresh</button>
+              </div>
+              <div class="filters">
+                <label class="search-label"
+                  ><span aria-hidden="true">⌕</span
+                  ><input
+                    id="search"
+                    type="search"
+                    placeholder="Search case ID or display name"
+                    aria-label="Search examinations" /></label
+                ><select id="status-filter" aria-label="Filter by status">
+                  <option value="all">All statuses</option>
+                  <option value="ready">Ready for analysis</option>
+                  <option value="processing">Processing</option>
+                  <option value="review">Awaiting review</option>
+                  <option value="completed">Completed</option>
+                  <option value="failed">Failed</option>
+                </select>
+              </div>
+              <div class="table-scroll">
+                <table class="worklist">
+                  <thead>
+                    <tr>
+                      <th>EXAMINATION</th>
+                      <th>SOURCE / KNEE</th>
+                      <th>CREATED</th>
+                      <th>STATUS</th>
+                      <th><span class="sr-only">Action</span></th>
+                    </tr>
+                  </thead>
+                  <tbody id="case-rows"></tbody>
+                </table>
+              </div>
+              <div id="empty-state" class="empty-state" hidden>
+                <span class="empty-icon">▦</span>
+                <h3>No examinations yet</h3>
+                <p>Start with a sample scan or import your three MRI views.</p>
+                <button class="button primary" id="empty-new">
+                  Create an examination
+                </button>
+              </div>
+              <div class="table-footer">
+                <span id="case-count">0 examinations</span
+                ><span>Saved locally · visible only to your account</span>
+              </div>
+            </section>
+            <div class="workflow-note">
+              <span>01 <b>Import views</b></span
+              ><i>→</i><span>02 <b>Explore & analyze</b></span
+              ><i>→</i><span>03 <b>Review & document</b></span
+              ><i>→</i><span>04 <b>Export report</b></span>
+            </div>
+          </section>
+
+          <section id="case-page" hidden>
+            <button id="back" class="back-button">
+              ← Back to examinations
+            </button>
+            <div id="patient-banner" class="patient-banner"></div>
+            <div
+              id="processing-banner"
+              class="processing-banner"
+              role="status"
+              hidden
+            ></div>
+            <div class="case-toolbar">
+              <div
+                class="section-tabs"
+                role="tablist"
+                aria-label="Examination sections"
+              >
+                <button
+                  class="selected"
+                  data-tab="images"
+                  role="tab"
+                  aria-selected="true"
+                >
+                  Images & findings</button
+                ><button data-tab="review" role="tab" aria-selected="false">
+                  Review & report</button
+                ><button data-tab="activity" role="tab" aria-selected="false">
+                  Activity history
+                </button>
+              </div>
+              <button id="analyze" class="button primary">
+                Run AI analysis →
+              </button>
+            </div>
+            <section id="images-tab">
+              <div class="viewer-heading">
+                <div>
+                  <h2>Three views. One examination.</h2>
+                  <p class="muted small">
+                    Scroll through each series independently. Display
+                    adjustments never change model predictions.
+                  </p>
+                </div>
+                <button id="reset-view" class="button subtle">
+                  Reset view
+                </button>
+              </div>
+              <div class="viewer-controls">
+                <label
+                  >Highlight finding<select id="highlight-task">
+                    <option value="">Original images</option>
+                    <option value="abnormal">Abnormality contribution</option>
+                    <option value="acl">ACL contribution</option>
+                    <option value="meniscus">Meniscus contribution</option>
+                  </select></label
+                ><label
+                  >Overlay opacity<input
+                    id="opacity"
+                    type="range"
+                    min="0"
+                    max="1"
+                    step="0.05"
+                    value="0.45" /></label
+                ><label
+                  >Brightness<input
+                    id="brightness"
+                    type="range"
+                    min="-100"
+                    max="100"
+                    value="0" /></label
+                ><label
+                  >Contrast<input
+                    id="contrast"
+                    type="range"
+                    min="0.3"
+                    max="3"
+                    step="0.1"
+                    value="1"
+                /></label>
+              </div>
+              <div id="viewers" class="viewers"></div>
+              <p class="viewer-note">
+                Highlights show model contribution on its selected slice, not
+                confirmed injury location. No spatial alignment between views is
+                assumed.
+              </p>
+              <div class="section-heading">
+                <div>
+                  <span class="eyebrow">MODEL OUTPUT</span>
+                  <h2>Findings at a glance</h2>
+                </div>
+                <span class="small muted"
+                  >Scores are not calibrated probabilities.</span
+                >
+              </div>
+              <div id="findings" class="findings"></div>
+              <div
+                id="plane-comparison"
+                class="panel plane-comparison"
+                hidden
+              ></div>
+            </section>
+            <section id="review-tab" hidden>
+              <div class="review-grid">
+                <section class="panel review-form">
+                  <span class="eyebrow">HUMAN REVIEW</span>
+                  <h2>Record your interpretation</h2>
+                  <p class="muted">
+                    Reviewer decisions are saved separately. Original AI
+                    findings remain unchanged.
+                  </p>
+                  <div id="review-decisions"></div>
+                  <label
+                    >Reviewer notes<textarea
+                      id="review-notes"
+                      maxlength="5000"
+                      rows="7"
+                      placeholder="Document your observations, disagreements, or points requiring further review."
+                    ></textarea>
+                  </label>
+                  <p class="helper">
+                    Complete all three decisions and add a note before marking
+                    the review complete.
+                  </p>
+                  <div class="actions">
+                    <button id="save-draft" class="button secondary">
+                      Save draft</button
+                    ><button id="complete-review" class="button primary">
+                      Complete demo review ✓</button
+                    ><button id="reopen-review" class="button secondary" hidden>
+                      Reopen review
+                    </button>
+                  </div>
+                  <p id="review-status" role="status" class="small muted"></p>
+                </section>
+                <aside class="panel report-panel">
+                  <span class="report-icon">▤</span
+                  ><span class="eyebrow">REPORTS</span>
+                  <h2>A record of the review.</h2>
+                  <p class="muted">
+                    Export the current review, or the original detailed model
+                    report with highlighted images.
+                  </p>
+                  <a id="download-review" class="button primary wide" href="#"
+                    >↓ Review report · PDF</a
+                  ><a id="download-model" class="button secondary wide" href="#"
+                    >↓ Detailed model report · PDF</a
+                  >
+                  <div class="research-note">
+                    <b>For demonstration only</b>
+                    <p>
+                      Completing this review records a workflow decision. It is
+                      not clinical approval or validation.
+                    </p>
+                  </div>
+                </aside>
+              </div>
+            </section>
+            <section id="activity-tab" class="panel activity-panel" hidden>
+              <span class="eyebrow">EXAMINATION RECORD</span>
+              <h2>Activity history</h2>
+              <p class="muted">
+                Saved actions and previous review notes for this examination.
+              </p>
+              <div id="activity-list"></div>
+            </section>
+          </section>
+
+          <section id="about-page" hidden>
+            <div class="page-heading">
+              <div>
+                <span class="eyebrow">TRANSPARENCY</span>
+                <h1>The model behind the workspace.</h1>
+                <p class="muted">
+                  The same trained model. A more complete review experience.
+                </p>
+              </div>
+            </div>
+            <div class="about-grid">
+              <section class="panel">
+                <h2>Existing three-plane ensemble</h2>
+                <p>
+                  One ResNet-50 model per imaging plane. Each processes 16
+                  evenly sampled, centre-cropped slices. Slice features are
+                  max-pooled and the three plane predictions are averaged.
+                </p>
+                <div class="about-metric">
+                  <b>0.880</b
+                  ><span>Macro AUROC<br />226 held-out examinations</span>
+                </div>
+                <p class="small muted">
+                  95% bootstrap confidence interval: 0.847–0.910. AUROC measures
+                  ranking performance, not percentage accuracy.
+                </p>
+              </section>
+              <section class="panel">
+                <h2>What is preserved</h2>
+                <ul class="clean-list">
+                  <li>Existing trained model weights</li>
+                  <li>Original preprocessing and slice sampling</li>
+                  <li>Abnormality, ACL and meniscus outputs</li>
+                  <li>Decision thresholds selected on validation data</li>
+                </ul>
+                <h3>What is new</h3>
+                <p>
+                  Local accounts, examination history, interactive viewing,
+                  reviewer notes, and report exports.
+                </p>
+              </section>
+              <section class="panel">
+                <h2>Know the limits</h2>
+                <p>
+                  Research prototype, not for clinical diagnosis. Scores are
+                  uncalibrated. Highlights are coarse contribution maps, not
+                  confirmed locations. Evaluation is from one institution.
+                </p>
+                <p>
+                  The application does not predict injury severity, treatment,
+                  or additional findings. It requires all three views for
+                  analysis.
+                </p>
+              </section>
+              <section class="panel">
+                <h2>Your local workspace</h2>
+                <p>
+                  Cases and accounts are stored on this computer. Each staff
+                  account sees its own cases. No email service, cloud storage,
+                  or hospital-system connection is used.
+                </p>
+                <p>
+                  Use fictional identifying details for the college
+                  demonstration. Back up the local data folder separately from
+                  the source code.
+                </p>
+              </section>
+            </div>
+          </section>
+        </main>
+        <footer class="app-footer">
+          <span>KneeNet · Standalone MRI review workspace</span
+          ><span>Research demonstration / Local only</span>
+        </footer>
+      </div>
+    </div>
+
+    <dialog id="new-dialog">
+      <form id="case-form">
+        <div class="dialog-heading">
+          <div>
+            <span class="eyebrow">NEW EXAMINATION</span>
+            <h2>Start a review.</h2>
+          </div>
+          <button
+            id="close-dialog"
+            type="button"
+            class="icon-button"
+            aria-label="Close"
+          >
+            ×
+          </button>
+        </div>
+        <p class="muted">Use fictional case details for this demonstration.</p>
+        <div class="form-row">
+          <label
+            >Case / patient ID<input
+              name="patient_id"
+              maxlength="40"
+              required
+              placeholder="DEMO-001" /></label
+          ><label
+            >Display name<input
+              name="patient_name"
+              maxlength="80"
+              required
+              placeholder="Demo patient"
+          /></label>
+        </div>
+        <label
+          >Knee side<select name="side">
+            <option>Not specified</option>
+            <option>Left</option>
+            <option>Right</option>
+          </select></label
+        ><label
+          >Scan source<select id="scan-source" name="example">
+            <option value="0012">Example 0012 · held-out scan</option>
+            <option value="0046">Example 0046 · held-out scan</option>
+            <option value="0019">Example 0019 · held-out scan</option>
+            <option value="">Upload three .npy files</option>
+          </select></label
+        >
+        <div id="upload-fields" hidden>
+          <div class="upload-grid">
+            <label>Axial<input type="file" name="axial" accept=".npy" /></label
+            ><label
+              >Coronal<input type="file" name="coronal" accept=".npy" /></label
+            ><label
+              >Sagittal<input type="file" name="sagittal" accept=".npy"
+            /></label>
+          </div>
+          <p class="helper">
+            All three views required. Each: .npy, 16–512 slices, 256 × 256,
+            intensities 0–255, maximum 50 MB. Files must belong to the same
+            examination.
+          </p>
+        </div>
+        <p id="case-form-error" class="form-error" role="alert"></p>
+        <button id="create-submit" type="submit" class="button primary wide">
+          Create examination →
+        </button>
+      </form>
+    </dialog>
+    <dialog id="image-dialog" class="image-dialog">
+      <button
+        id="close-image"
+        class="icon-button"
+        aria-label="Close enlarged image"
+      >
+        ×</button
+      ><img id="large-image" alt="Enlarged MRI slice" />
+      <p id="large-caption"></p>
+    </dialog>
+  </body>
+</html>

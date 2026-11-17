@@ -29,3 +29,9 @@ outputs/
 # Caches
 cache/
 __pycache__/
+
+# Standalone application: private accounts, sessions, scans and reports
+local_data/
+.env
+.env.*
+*.log
